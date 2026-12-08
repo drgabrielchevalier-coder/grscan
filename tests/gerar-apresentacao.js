@@ -42,7 +42,7 @@ function paginas(qr) {
   `<section class="pg capa">
     <img class="capa__mono" src="${MONO}" alt="">
     <div class="capa__topo"><img class="capa__logo" src="${LOGO}" alt="GR Scan — Digital Scan"></div>
-    <img class="capa__foto" src="${foto("lumina-mao.png")}" alt="Scanner intraoral iTero Lumina">
+    <img class="capa__foto" src="${foto("lumina-recorte.png")}" alt="Scanner intraoral iTero Lumina">
     <div class="capa__meio">
       ${rotulo("Proposta de parceria comercial")}
       <h1>Odontologia digital,<br>onde você estiver.</h1>
@@ -84,7 +84,7 @@ function paginas(qr) {
     ${rotulo("Nossa tecnologia")}
     <h2>iTero${R} Lumina${TM}</h2>
     <p class="lead">O scanner intraoral mais recente da Align Technology, com a nova tecnologia iTero Multi-Direct Capture${TM}.</p>
-    <figure class="scanner"><img src="${foto("lumina-mao.png")}" alt="Scanner iTero Lumina"></figure>
+    <figure class="scanner"><img src="${foto("lumina-recorte.png")}" alt="Scanner iTero Lumina"></figure>
     <div class="fxs tres">
       <div class="fx"><span class="fx__q">3×</span><span class="fx__l">campo de captura maior<sup>1</sup></span></div>
       <div class="fx"><span class="fx__q">50%</span><span class="fx__l">ponteira menor<sup>1</sup></span></div>
@@ -228,7 +228,7 @@ h2 em { font-style: normal; color: var(--gold-l); }
 
 /* tecnologia */
 .scanner { margin: 0 -110px 60px 60px; height: 460px; }
-.scanner img { width: 100%; height: 460px; object-fit: contain; object-position: right center; -webkit-mask-image: radial-gradient(ellipse 60% 62% at 60% 50%, #000 55%, transparent 100%); mask-image: radial-gradient(ellipse 60% 62% at 60% 50%, #000 55%, transparent 100%); }
+.scanner img { width: 100%; height: 460px; object-fit: contain; object-position: right center; filter: drop-shadow(0 40px 50px rgba(0,0,0,.65)); }
 .fxs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 56px; }
 .fxs.tres { grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .fx { border: 1px solid var(--hair); border-radius: 4px 40px 4px 40px; padding: 40px 30px 36px; display: flex; flex-direction: column; gap: 14px; }
@@ -278,7 +278,7 @@ h2 em { font-style: normal; color: var(--gold-l); }
 .capa__mono { position: absolute; right: -330px; top: 330px; width: 820px; opacity: .06; }
 .capa__topo { position: absolute; top: 250px; left: 0; right: 0; text-align: center; }
 .capa__logo { width: 470px; }
-.capa__foto { position: absolute; left: 40px; top: 690px; width: 1000px; height: 660px; object-fit: contain; -webkit-mask-image: radial-gradient(ellipse 62% 60% at 55% 50%, #000 55%, transparent 100%); mask-image: radial-gradient(ellipse 62% 60% at 55% 50%, #000 55%, transparent 100%); }
+.capa__foto { position: absolute; right: 0; top: 700px; width: 990px; height: 640px; object-fit: contain; object-position: right center; filter: drop-shadow(0 50px 60px rgba(0,0,0,.7)); }
 .capa__meio { position: absolute; left: 110px; right: 110px; top: 1390px; }
 .capa h1 { font-size: 84px; margin-bottom: 46px; }
 .capa__sub { font-size: 34px; color: var(--soft); line-height: 1.5; max-width: 820px; }
