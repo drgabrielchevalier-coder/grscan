@@ -25,7 +25,7 @@ const MONO = "data:image/svg+xml;base64," + b64("assets/logo.svg");
 // Fotos reais do scanner (fora do Git, em entregas/imagens-portfolio); sem elas, usa a ilustração do site
 const FOTOS = path.join(RAIZ, "entregas/imagens-portfolio");
 const foto = (f) => fs.existsSync(path.join(FOTOS, f)) ? "data:image/png;base64," + fs.readFileSync(path.join(FOTOS, f)).toString("base64") : null;
-const FOTO_MAO = foto("scanner-mao.png"), FOTO_PONTEIRAS = foto("scanner-ponteiras.png");
+const FOTO_MAO = foto("lumina-recorte.png") || foto("scanner-mao.png"), FOTO_PONTEIRAS = foto("scanner-ponteiras.png");
 const SCANNER = FOTO_MAO || "data:image/png;base64," + b64("assets/scanner-render.png");
 
 const reais = (c) => Math.floor(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");

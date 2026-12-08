@@ -112,8 +112,8 @@ function paginas(qr) {
     <h2>Casos<br>digitalizados.</h2>
     <p class="lead">Escaneamentos reais realizados com iTero${R}, sem identificação de pacientes.</p>
     <div class="galeria">
-      <figure class="g-grande"><img src="${foto("scan-arcada-hero.png")}" alt=""><figcaption>Arcada digital · modelo para planejamento</figcaption></figure>
-      <figure><img src="${foto("scan-arcadas-lateral.png")}" alt=""><figcaption>Arcadas em oclusão · vista lateral</figcaption></figure>
+      <figure class="g-grande"><img src="${foto("scan-arcada-hero.png")}" alt=""><figcaption>Arcada superior · vista oclusal</figcaption></figure>
+      <figure><img src="${foto("scan-arcadas-lateral.png")}" alt=""><figcaption>Arcadas em oclusão · vista de três quartos</figcaption></figure>
       <figure><img src="${foto("scan-arcada-inferior-oclusal.png")}" alt=""><figcaption>Arcada inferior · vista oclusal</figcaption></figure>
     </div>
     <div class="reservas">${["Fotografias clínicas", "Preparos protéticos", "Sobre implantes", "Registros oclusais"].map((t) => `<div><span>${t}</span><small>em breve</small></div>`).join("")}</div>
