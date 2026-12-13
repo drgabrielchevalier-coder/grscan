@@ -119,6 +119,51 @@ const diaMais = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retur
     ok("CSRF: POST sem token é recusado (403)", r.status() === 403, r.status());
     await foto("gestao-atendimento");
 
+    // ---------- Arquivos do escaneamento e link ----------
+    p.on("dialog", (d) => d.accept());
+    await p.goto(atdUrl);
+    ok("arquivos: botão de gerar link desativado sem arquivos", await p.isDisabled("#gerar-link"));
+    const conteudo = crypto.randomBytes(5 * 1024 * 1024 + 123);
+    const partes = [];
+    p.on("request", (q) => { if (/acao=parte/.test(q.url())) partes.push(q.url()); });
+    await p.setInputFiles("#arq-input", [
+      { name: "Arcada superior.stl", mimeType: "model/stl", buffer: conteudo },
+      { name: "virus.exe", mimeType: "application/octet-stream", buffer: Buffer.from("x") },
+    ]);
+    await p.waitForSelector(".tabela--arquivos >> text=Arcada superior.stl", { timeout: 30000 });
+    ok("arquivos: 5 MB enviados em 3 partes", partes.length === 3, partes.length);
+    ok("arquivos: .exe é recusado e não aparece", (await p.locator(".tabela--arquivos >> text=virus.exe").count()) === 0);
+    ok("arquivos: tamanho mostrado", (await p.textContent(".tabela--arquivos")).includes("5,0 MB"));
+    const baixAdmin = await p.request.get(BASE + "/admin/" + await p.getAttribute(".tabela--arquivos a", "href"));
+    ok("arquivos: download pelo painel igual ao original", Buffer.compare(await baixAdmin.body(), conteudo) === 0);
+    await p.click("#gerar-link"); await p.waitForURL(/ok=link/);
+    ok("link: atendimento passa a Arquivos enviados", (await p.textContent("h1")).includes("Arquivos enviados"));
+    const urlLink = await p.inputValue("#arq-url");
+    ok("link: endereço com código de 43 caracteres", /\/arquivos\/\?t=[A-Za-z0-9_-]{43}$/.test(urlLink), urlLink);
+    const wa = await p.getAttribute("#wa-clinica", "href");
+    ok("link: WhatsApp da clínica com a mensagem pronta", wa.startsWith("https://wa.me/5521999990000?text=") && decodeURIComponent(wa).includes(urlLink) && decodeURIComponent(wa).includes("M.S."), wa.slice(0, 120));
+    await foto("gestao-arquivos");
+    // Sem login, em outro navegador
+    const pub = await (await b.newContext()).newPage();
+    pub.on("pageerror", (e) => erros.push(e.message));
+    let rp = await pub.goto(urlLink);
+    ok("público: abre sem login e lista o arquivo", rp.status() === 200 && (await pub.textContent("main")).includes("Arcada superior.stl") && (await pub.textContent("main")).includes("Clínica Sorriso"));
+    ok("público: noindex e no-referrer", (rp.headers()["x-robots-tag"] || "").includes("noindex") && rp.headers()["referrer-policy"] === "no-referrer");
+    if (SHOTS) await pub.screenshot({ path: path.join(SHOTS, "arquivos-publico.png"), fullPage: true });
+    const dl = await pub.request.get(new URL(await pub.getAttribute(".lista a.btn", "href"), urlLink).href);
+    ok("público: download igual ao original, com o nome original", Buffer.compare(await dl.body(), conteudo) === 0 && (dl.headers()["content-disposition"] || "").includes("Arcada%20superior.stl"));
+    await p.reload();
+    ok("painel: download registrado", (await p.textContent(".arq-downloads summary")).includes("(1)"));
+    await p.click(".tabela--links button >> text=Cancelar link"); await p.waitForURL(/ok=link_cancelado/);
+    rp = await pub.goto(urlLink);
+    ok("público: link cancelado mostra indisponível", rp.status() === 410 && (await pub.isVisible("#indisponivel")));
+    ok("público: download pelo link cancelado é recusado", (await pub.request.get(new URL("baixar.php?t=" + urlLink.split("t=")[1] + "&f=1", urlLink).href)).status() === 404);
+    rp = await pub.goto(BASE + "/arquivos/");
+    ok("público: sem código mostra indisponível", rp.status() === 404 && (await pub.isVisible("#indisponivel")));
+    rp = await pub.goto(BASE + "/arquivos/?t=" + "A".repeat(43));
+    ok("público: código errado mostra indisponível", rp.status() === 404 && (await pub.isVisible("#indisponivel")));
+    ok("painel: sem link ativo volta o botão Gerar", !(await p.isVisible("#arq-url")) && (await p.textContent("#gerar-link")).includes("Gerar link"));
+
     // ---------- Agenda ----------
     await p.goto(BASE + "/admin/agenda.php?semana=" + amanha);
     ok("agenda: atendimento aparece no dia certo", (await p.textContent(`.ag-col[data-dia="${amanha}"]`)).includes("Clínica Sorriso"));

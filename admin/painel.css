@@ -276,3 +276,32 @@ input, select, textarea { background: #fff; }
   .ag-slot { grid-template-columns: 48px minmax(0, 1fr); }
 }
 .ag-filtrar[hidden] { display: none; }
+
+/* ---------- Arquivos do escaneamento ---------- */
+.arq-soltar { position: relative; border: 2px dashed var(--gold); border-radius: var(--r); background: var(--panel-2); padding: 22px 16px; text-align: center; transition: background .15s, border-color .15s; }
+.arq-soltar input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.arq-soltar label { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
+.arq-soltar label .ico { width: 22px; height: 22px; color: var(--gold-1); }
+.arq-soltar label u { color: var(--gold-1); }
+.arq-soltar:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.arq-soltar.sobre { background: rgba(217, 164, 65, .16); border-style: solid; }
+.arq-soltar.enviando { opacity: .7; pointer-events: none; }
+.arq-soltar .dica { margin: 8px 0 0; }
+.arq-fila { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.arq-fila:empty { display: none; }
+.arq-fila li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.arq-fila .arq-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.arq-fila .arq-info { color: var(--soft); font-size: .88em; font-variant-numeric: tabular-nums; }
+.arq-fila progress { grid-column: 1 / -1; width: 100%; height: 6px; accent-color: var(--gold); }
+.arq-fila li.ok .arq-info { color: var(--ok); }
+.arq-fila li.erro { border-color: var(--danger); } .arq-fila li.erro .arq-info { color: var(--danger); }
+.tabela--arquivos { margin-top: 14px; }
+.tabela--arquivos td:first-child { word-break: break-all; }
+.tabela--arquivos form, .tabela--links form { margin: 0; }
+.arq-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.arq-link input { flex: 1 1 280px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .86em; }
+.btn--wa { border-color: #25a35a; color: #1d7f46; }
+.arq-msg pre { white-space: pre-wrap; font: inherit; font-size: .9em; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.arq-msg summary, .arq-downloads summary { cursor: pointer; color: var(--gold-1); margin: 8px 0; }
+.arq-downloads ul { margin: 0; padding-left: 18px; color: var(--soft); font-size: .9em; }
+.tabela--links { margin-top: 12px; }

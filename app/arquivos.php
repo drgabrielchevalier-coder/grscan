@@ -246,3 +246,29 @@ function mensagem_whatsapp_arquivos(array $a, array $itens, string $url, string 
 function whatsapp_link(string $telefone, string $texto): string {
     return 'https://wa.me/' . preg_replace('/\D/', '', $telefone) . '?text=' . rawurlencode($texto);
 }
+
+/* Endereço público do link (/arquivos/?t=…) a partir do domínio desta requisição */
+function link_url(string $codigo): string {
+    $host = (string)($_SERVER['HTTP_HOST'] ?? 'grscan.implantstore.com.br');
+    if (!preg_match('/^[a-z0-9.-]+(:\d+)?$/i', $host)) $host = 'grscan.implantstore.com.br';
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    return ($https ? 'https' : 'http') . '://' . $host . '/arquivos/?t=' . $codigo;
+}
+
+/* Envia o arquivo ao navegador aos poucos, com o nome original */
+function arquivo_enviar(array $f): void {
+    $p = arquivo_caminho_completo($f);
+    if (!is_file($p)) { http_response_code(404); exit('Arquivo não encontrado.'); }
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    @set_time_limit(0);
+    while (ob_get_level()) ob_end_clean();
+    $ascii = preg_replace('/[^A-Za-z0-9._ -]/', '_', $f['nome']);
+    header('Content-Type: application/octet-stream');
+    header('Content-Length: ' . filesize($p));
+    header("Content-Disposition: attachment; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($f['nome']));
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    $h = fopen($p, 'rb');
+    while (!feof($h)) { echo fread($h, 1048576); flush(); }
+    fclose($h);
+}
