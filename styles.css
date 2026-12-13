@@ -155,6 +155,12 @@
     .brand img { width: 36px; height: auto; }
   }
   body.menu-open { overflow: hidden; }
+  /* Botão "Entrar" (área restrita): no cabeçalho em telas largas; no celular fica dentro do menu */
+  .i-cadeado { width: 16px; height: 16px; flex: none; }
+  .header__login { gap: 6px; }
+  .nav__login { gap: 8px; }
+  .header__login span { display: none; } .header__login { padding-left: .8em; padding-right: .8em; }
+  @media (max-width: 1080px) { .header__login { display: none; } }
 
   /* ---------- Ícones de linha ---------- */
   .ico { width: 48px; height: 48px; color: var(--gold-2); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
