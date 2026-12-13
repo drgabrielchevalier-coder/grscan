@@ -136,3 +136,27 @@ Decisão do dono: **link seguro sem login** (o portal, na B4, mostrará os mesmo
   - `links_download`: id, atendimento, hash do código, quem criou, data de criação, vencimento, data de cancelamento;
   - `downloads`: arquivo, link, IP, data.
 - **Portal (B4):** vai listar os mesmos arquivos para a clínica logada.
+
+## 8. Complemento (13/12/2026): Asaas compartilhado com o Prótea (mesmo CNPJ)
+
+Decisão do dono: a GR Scan usa **a mesma conta do Asaas do Prótea** (mesmo CNPJ), com uma forma clara de distinguir
+o faturamento de cada um.
+
+- **Chave da API:** a mesma conta, mas a chave fica só em `grscan-dados/config.local.php`. Se o Asaas permitir,
+  usar uma chave própria da GR Scan, para poder revogar uma sem parar a outra.
+- **Marcação em tudo que a GR Scan cria no Asaas:**
+  - `externalReference` com prefixo `grscan-`:
+    - `grscan-atd-<id>` para a cobrança avulsa;
+    - `grscan-fech-<clínica>-<AAAA-MM>` para o fechamento mensal;
+    - `grscan-cli-<id>` para o cliente.
+
+    O Prótea já usa `protea-clinic-<id>`.
+  - Descrição das cobranças começando com **"GR Scan —"**, por exemplo "GR Scan — escaneamento intraoral iTero ATD-2026-00012".
+  - NFS-e com a descrição e o código de serviço da GR Scan (escaneamento), diferentes dos do Prótea (licença de software).
+- **Clientes:** a GR Scan cria o próprio cliente no Asaas para cada clínica (`grscan-cli-<id>`), mesmo que a clínica
+  também seja cliente do Prótea. Assim os relatórios não se misturam.
+- **Webhook:** um endereço próprio (`/webhooks/asaas.php`) cadastrado como um segundo webhook na mesma conta, com
+  token próprio. Cada sistema processa só os eventos com o seu prefixo e ignora os outros. O Prótea já faz isso:
+  registra "sem organização correspondente" e segue.
+- **No painel da GR Scan:** relatórios e fechamentos só consideram as cobranças `grscan-`. Na tela do Asaas, dá para
+  filtrar pela descrição "GR Scan —".
