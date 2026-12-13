@@ -1,6 +1,11 @@
 # Registro de alterações — GR Scan
 
-## 2.9 — 13/12/2026 — Correção: editar atendimento
+## 2.9 — 13/12/2026 — Mensagem do WhatsApp mais profissional e correção ao editar atendimento
+- Mensagem dos arquivos no WhatsApp reescrita em tom formal:
+  - saudação ao dentista (Dr(a).) ou à equipe da clínica;
+  - atendimento, data, clínica, paciente (iniciais) e componentes por dente;
+  - link com a validade, orientação para conferir os arquivos e assinatura "Equipe GR Scan".
+- Sem emojis, que alguns WhatsApp (como o do Windows) mostravam como "�".
 - Quando a edição não é salva (por exemplo, o nome completo do paciente é recusado pela LGPD), o aviso aparece
   dentro do formulário "Editar atendimento" e não fica mais escondido no topo da página.
 - O aviso verde da ação anterior (ex.: "Link cancelado") não aparece mais junto com um erro.

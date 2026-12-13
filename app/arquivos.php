@@ -223,23 +223,34 @@ function data_br(string $dataHora): string {
     return $t ? date('d/m/Y', $t) : '';
 }
 
-/* Mensagem pronta para o dentista/clínica: atendimento, paciente (só iniciais), scan bodies e o link */
+/* Mensagem pronta para o dentista/clínica: tom formal, sem emojis (alguns WhatsApp mostram "�"),
+   com atendimento, paciente (só iniciais), scan bodies e o link */
 function mensagem_whatsapp_arquivos(array $a, array $itens, string $url, string $vence): string {
-    $l = ['Olá! Aqui é a *GR Scan* 🦷', '', 'Os arquivos do escaneamento já estão disponíveis para download ✅', ''];
-    $l[] = '📋 Atendimento: ' . $a['numero'] . ' — ' . data_br($a['data_hora']);
-    if (trim((string)$a['paciente_ref']) !== '') $l[] = '👤 Paciente: ' . $a['paciente_ref'];
-    if (!empty($a['dentista_nome'])) $l[] = '👨‍⚕️ Dentista: ' . $a['dentista_nome'];
+    $dent = trim((string)($a['dentista_nome'] ?? ''));
+    if ($dent !== '' && !preg_match('/^dr(a)?\.?\s/iu', $dent)) $dent = 'Dr(a). ' . $dent;
+    $l = [$dent !== '' ? "Olá, $dent." : 'Olá, equipe ' . ($a['clinica_nome'] ?? '') . '.', ''];
+    $l[] = 'Informamos que os arquivos do escaneamento intraoral estão disponíveis para download.';
+    $l[] = '';
+    $l[] = '*Atendimento:* ' . $a['numero'];
+    $l[] = '*Data do escaneamento:* ' . data_br($a['data_hora']);
+    if (!empty($a['clinica_nome'])) $l[] = '*Clínica:* ' . $a['clinica_nome'];
+    if (trim((string)$a['paciente_ref']) !== '') $l[] = '*Paciente:* ' . $a['paciente_ref'];
     $sb = [];
     foreach ($itens as $it) {
-        $partes = array_filter([$it['dente'] !== '' ? 'dente ' . $it['dente'] : '', $it['scan_body'], $it['tibase'] !== '' ? 'TiBase ' . $it['tibase'] : '']);
-        if ($partes) $sb[] = '• ' . implode(' · ', $partes);
+        $comp = implode(' | ', array_filter([$it['scan_body'], $it['tibase'] !== '' ? 'TiBase ' . $it['tibase'] : '']));
+        if ($comp === '' && $it['dente'] === '') continue;
+        $sb[] = '• ' . ($it['dente'] !== '' ? 'Dente ' . $it['dente'] . ($comp !== '' ? ': ' : '') : '') . $comp;
     }
-    if ($sb) { $l[] = ''; $l[] = '🔩 Scan bodies:'; array_push($l, ...$sb); }
+    if ($sb) { $l[] = ''; $l[] = '*Componentes (scan bodies):*'; array_push($l, ...$sb); }
     $l[] = '';
-    $l[] = '⬇️ Baixar: ' . $url;
-    $l[] = '(link válido até ' . data_br($vence) . ')';
+    $l[] = '*Download:* ' . $url;
+    $l[] = 'Link válido até ' . data_br($vence) . '.';
     $l[] = '';
-    $l[] = 'Qualquer dúvida, é só responder por aqui.';
+    $l[] = 'Recomendamos baixar e conferir os arquivos assim que possível. Em caso de dúvida ou necessidade de novo envio, estamos à disposição por este canal.';
+    $l[] = '';
+    $l[] = 'Atenciosamente,';
+    $l[] = '*Equipe GR Scan*';
+    $l[] = 'Escaneamento intraoral iTero';
     return implode("\n", $l);
 }
 

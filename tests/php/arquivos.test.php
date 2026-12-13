@@ -64,6 +64,7 @@ afirmar((int)arquivos_do_atendimento($atd)[0]['n_downloads'] === 1 && downloads_
 // Mensagem
 $msg = mensagem_whatsapp_arquivos(atendimento_por_id($atd), atendimento_itens($atd), 'https://grscan.implantstore.com.br/arquivos/?t=' . $cod, '2027-01-12 10:00:00');
 afirmar(strpos($msg, 'J.P.') !== false && strpos($msg, 'Neodent GM Scan Body') !== false && strpos($msg, '?t=' . $cod) !== false && strpos($msg, '12/01/2027') !== false, 'mensagem: iniciais, scan bodies, link e validade');
+afirmar(!preg_match('/[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]/u', $msg) && strpos($msg, 'Olá, Dr(a). Dr. Bruno') === false && strpos($msg, 'Olá, Dr. Bruno.') === 0 && strpos($msg, 'Dente 36: Neodent GM Scan Body | TiBase Neodent GM TiBase') !== false && strpos($msg, 'Atenciosamente') !== false, 'mensagem: formal, sem emojis (não vira �), saudação ao dentista');
 $wa = whatsapp_link('5521977772222', $msg);
 afirmar(strpos($wa, 'https://wa.me/5521977772222?text=') === 0 && strpos($wa, ' ') === false, 'mensagem: link do WhatsApp codificado');
 
