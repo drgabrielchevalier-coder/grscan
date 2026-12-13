@@ -95,7 +95,7 @@ if (isset($_GET['novo']) || $orcId) {
         $previa = orcamento_previa_conversao($o);
     }
     $base = $previa ? ['valor_centavos' => $previa['valor'], 'obs' => $previa['obs'], 'data_hora' => $previa['data_desejada'] ? $previa['data_desejada'] . ' 09:00' : '']
-                    : ['clinica_id' => (int)($_GET['clinica'] ?? 0) ?: ''];
+                    : ['clinica_id' => (int)($_GET['clinica'] ?? 0) ?: '', 'data_hora' => data_hora_normalizar($_GET['data'] ?? '') ?? ''];
     painel_inicio($o ? 'Converter ' . $o['numero'] : 'Novo atendimento', $admin); ?>
 <p><a href="<?= $o ? 'orcamentos.php?id=' . (int)$o['id'] : 'atendimentos.php' ?>">← <?= $o ? 'Orçamento ' . h($o['numero']) : 'Atendimentos' ?></a></p>
 <h1><?= $o ? 'Converter o orçamento ' . h($o['numero']) . ' em atendimento' : 'Novo atendimento' ?></h1>

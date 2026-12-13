@@ -39,3 +39,10 @@ document.querySelectorAll("form.confirmar").forEach(function (f) {
   cli.addEventListener("change", filtrar);
   filtrar();
 })();
+
+/* Filtros que se aplicam ao escolher (agenda) */
+document.querySelectorAll("select.auto-enviar").forEach(function (s) {
+  s.addEventListener("change", function () { if (s.form) s.form.submit(); });
+});
+/* Com JavaScript os filtros se aplicam sozinhos: o botão "Filtrar" sai */
+document.querySelectorAll(".ag-filtrar").forEach(function (b) { b.hidden = true; });

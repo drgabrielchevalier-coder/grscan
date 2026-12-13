@@ -1,5 +1,12 @@
 # Registro de alterações — GR Scan
 
+## 2.7 — 13/12/2026 — Agenda no modelo do Prótea
+- Agenda do painel refeita como a do Prótea: cabeçalho, resumo do período (atendimentos, confirmados, a confirmar,
+  valor previsto), filtros de status e clínica que se aplicam ao escolher, barra com ← Hoje → e visões Dia, Semana e Mês,
+  legenda dos status e cartões com horário, clínica, paciente (iniciais), implantes e selo de status.
+- Visão Dia com horários de 07:00 a 20:00 e "+ Horário livre" que já abre o novo atendimento com a data e a hora.
+- Fonte Inter (a mesma do Prótea) em todo o painel, hospedada no próprio site. Cores mantidas.
+
 ## 2.6 — 13/12/2026 — Painel claro
 - Painel (`/admin/`) sem o fundo preto: fundo creme e branco, detalhes em dourado (login, barra lateral, cartões,
   tabelas, agenda e status). O site público continua preto e dourado.

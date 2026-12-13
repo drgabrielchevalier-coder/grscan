@@ -33,7 +33,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($titulo) . ' · Painel GR Scan</title>'
        . '<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">'
-       . '<link rel="stylesheet" href="painel.css?v=6">'
+       . '<link rel="stylesheet" href="painel.css?v=7">'
        . '</head><body' . ($admin ? ' class="com-menu"' : '') . '>';
     if (!$admin) {
         // Login e instalação: sem menu
@@ -87,7 +87,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
 function painel_fim(): void {
     echo '</main>';
     if (!empty($GLOBALS['__com_menu'])) echo '<footer class="rodape">GR Scan <span>•</span> escaneamento intraoral iTero</footer></div>';
-    echo '<script src="painel.js?v=3"></script></body></html>';
+    echo '<script src="painel.js?v=4"></script></body></html>';
 }
 
 function aviso(string $txt, string $tipo = 'erro'): string {
