@@ -62,6 +62,30 @@ agendado → confirmado → realizado → arquivos_enviados → faturado → pag
   - um banco com orçamentos antigos não perde nenhuma linha.
 - [ ] `php tests/php/executar.php` passa → commit `gestão B1: tabelas de clínicas e atendimentos`.
 
+## Tarefa 1b — Login master
+
+**Arquivos:** `app/base.php`, `app/auth.php`, `app/painel.php`, `admin/administradores.php`, `admin/instalar.php`, `tests/php/master.test.php`
+
+- [ ] Criar a constante `GRSCAN_MASTER_EMAIL = 'grscan@implantstore.com.br'`. O e-mail não é segredo; a senha nunca entra no repositório.
+- [ ] Acrescentar a coluna `admins.master` (0/1) no `db_migrar()`.
+  - A migração marca como master o administrador com esse e-mail.
+  - Se ele ainda não existir, a instalação (`/admin/instalar.php`) já vem preenchida com esse e-mail e cria a conta como master. O dono define a senha e ativa o autenticador (TOTP) no primeiro acesso.
+- [ ] Criar `exigir_master()`, que só o master passa:
+  - **Administradores:** criar, desativar e reativar a equipe;
+  - **Preços;**
+  - **Configurações**, que nas etapas B2 e B3 recebem as chaves do WhatsApp e do Asaas.
+
+  O restante do painel (agenda, atendimentos, clínicas, orçamentos) fica aberto a toda a equipe.
+- [ ] O master não pode ser desativado nem perder a marca de master pelo painel.
+- [ ] A navegação mostra os itens do master só para ele, e o cabeçalho mostra o selo "master".
+- [ ] Testes:
+  - a migração marca o e-mail certo;
+  - um administrador comum recebe 403 em Administradores e Preços;
+  - o master não pode ser desativado.
+
+  O `tests/admin.js` passa a instalar com esse e-mail.
+- [ ] Commit `painel: login master grscan@implantstore.com.br`.
+
 ## Tarefa 2 — Cadastro de clínicas, dentistas e laboratórios (lógica)
 
 **Arquivos:** `app/clinicas.php`, `tests/php/clinicas.test.php`
