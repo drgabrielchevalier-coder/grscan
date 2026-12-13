@@ -108,3 +108,31 @@ e um commit por tarefa. Nada vai para o branch de produção sem a sua autoriza�
 2. Fechamento mensal das parceiras: vencimento em que dia do mês?
 3. A NF deve sair no nome da clínica (CNPJ) ou pode sair para o dentista (CPF) quando a clínica
    não tiver CNPJ? (Proposta: o cadastro escolhe.)
+
+## 7. Complemento (13/12/2026): arquivos do escaneamento e link para o WhatsApp
+
+Pedido: "um espaço para subir os arquivos, que conste também no portal do dentista, e um link para mandar
+no WhatsApp do dentista ou da clínica dizendo que os arquivos estão disponíveis para download".
+Decisão do dono: **link seguro sem login** (o portal, na B4, mostrará os mesmos arquivos).
+
+- **Envio (painel, ficha do atendimento):** cartão "Arquivos do escaneamento". Os arquivos podem ser arrastados ou
+  escolhidos: `.zip`, `.stl`, `.ply`, `.obj`, `.pdf`, `.jpg`, `.png`, até 500 MB cada. O envio é feito em partes de 2 MB,
+  para não depender do limite de upload da Hostinger, e mostra uma barra de progresso. Os arquivos ficam em
+  `grscan-dados/arquivos/<atendimento>/`, fora do `public_html`, e são apagados sozinhos depois de 90 dias.
+  A lista mostra nome, tamanho, data e quando o arquivo será apagado, com botão de excluir.
+- **Link de download:**
+  - **Segurança:** o botão "Gerar link" cria um endereço `/arquivos/?t=<código>` com 43 caracteres aleatórios.
+    O banco guarda só o hash do código. O link vale 30 dias, pode ser cancelado e cada download fica registrado
+    (data, IP, arquivo).
+  - **Mostrado no painel:** o link aparece com os botões "Copiar", "WhatsApp da clínica" e "WhatsApp do dentista".
+    Os botões do WhatsApp abrem a conversa com a mensagem pronta (dados do atendimento e dos scan bodies), e só
+    aparecem quando há telefone.
+  - **Status:** se o atendimento estiver "realizado", gerar o link passa o status para "arquivos enviados".
+- **Página pública de download:** preta e dourada como o site, com `noindex`. Mostra a clínica, a data, as iniciais do
+  paciente, os arquivos com botão de baixar e até quando o link vale. Um link vencido ou cancelado mostra uma
+  mensagem com o WhatsApp da GR Scan.
+- **Tabelas:**
+  - `arquivos`: id, atendimento, nome, caminho, tamanho, sha256, quem enviou, data, data para apagar, data em que foi apagado;
+  - `links_download`: id, atendimento, hash do código, quem criou, data de criação, vencimento, data de cancelamento;
+  - `downloads`: arquivo, link, IP, data.
+- **Portal (B4):** vai listar os mesmos arquivos para a clínica logada.
