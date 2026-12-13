@@ -1,5 +1,11 @@
 # Registro de alterações — GR Scan
 
+## 2.9 — 13/12/2026 — Correção: editar atendimento
+- Quando a edição não é salva (por exemplo, o nome completo do paciente é recusado pela LGPD), o aviso aparece
+  dentro do formulário "Editar atendimento" e não fica mais escondido no topo da página.
+- O aviso verde da ação anterior (ex.: "Link cancelado") não aparece mais junto com um erro.
+- Testado: um atendimento em "Arquivos enviados" é editado e a mensagem do WhatsApp sai com os dados novos.
+
 ## 2.8 — 13/12/2026 — Excluir dados com lixeira
 - **Botão Excluir** para orçamentos, atendimentos, clínicas, dentistas e laboratórios, disponível para todos os
   administradores. Antes de excluir, uma pergunta diz o que vai junto: a clínica leva os dentistas e os atendimentos
