@@ -81,7 +81,7 @@ function clinica_validar(array $d, ?int $id = null): array {
         if (strlen($c['documento']) === 14) { if (!cnpj_valido($c['documento'])) $e[] = 'CNPJ inválido (confira os dígitos).'; }
         elseif (strlen($c['documento']) === 11) { if (!cpf_valido($c['documento'])) $e[] = 'CPF inválido (confira os dígitos).'; }
         else $e[] = 'O documento precisa ser um CNPJ (14 dígitos) ou CPF (11 dígitos).';
-        $st = db()->prepare('SELECT COUNT(*) FROM clinicas WHERE documento = ? AND ativo = 1 AND id <> ?');
+        $st = db()->prepare('SELECT COUNT(*) FROM clinicas WHERE documento = ? AND ativo = 1 AND excluido_em IS NULL AND id <> ?');
         $st->execute([$c['documento'], $id ?? 0]);
         if ((int)$st->fetchColumn() > 0) $e[] = 'Já existe um cadastro ativo com este documento.';
     }
@@ -132,7 +132,7 @@ function clinica_ativar(int $id, bool $ativo, int $adminId): void {
 }
 
 function clinicas_listar(string $busca = '', ?bool $ativo = true): array {
-    $w = []; $p = [];
+    $w = ['excluido_em IS NULL']; $p = [];
     if ($ativo !== null) { $w[] = 'ativo = ?'; $p[] = $ativo ? 1 : 0; }
     if ($busca !== '') {
         $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $busca) . '%';
@@ -140,7 +140,7 @@ function clinicas_listar(string $busca = '', ?bool $ativo = true): array {
         $dig = so_digitos($busca);
         array_push($p, $like, $like, $like, $dig !== '' ? "%$dig%" : $like, $dig !== '' ? "%$dig%" : $like);
     }
-    $st = db()->prepare('SELECT * FROM clinicas' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY nome COLLATE NOCASE LIMIT 500');
+    $st = db()->prepare('SELECT * FROM clinicas WHERE ' . implode(' AND ', $w) . ' ORDER BY nome COLLATE NOCASE LIMIT 500');
     $st->execute($p);
     return $st->fetchAll();
 }
@@ -173,7 +173,7 @@ function dentista_ativar(int $clinicaId, int $id, bool $ativo, int $adminId): vo
 }
 
 function dentistas_da_clinica(int $clinicaId, bool $soAtivos = false): array {
-    $st = db()->prepare('SELECT * FROM dentistas WHERE clinica_id = ?' . ($soAtivos ? ' AND ativo = 1' : '') . ' ORDER BY ativo DESC, nome COLLATE NOCASE');
+    $st = db()->prepare('SELECT * FROM dentistas WHERE clinica_id = ? AND excluido_em IS NULL' . ($soAtivos ? ' AND ativo = 1' : '') . ' ORDER BY ativo DESC, nome COLLATE NOCASE');
     $st->execute([$clinicaId]);
     return $st->fetchAll();
 }
@@ -203,7 +203,7 @@ function laboratorio_ativar(int $id, bool $ativo, int $adminId): void {
 }
 
 function laboratorios_listar(?bool $ativo = true): array {
-    $st = db()->prepare('SELECT * FROM laboratorios' . ($ativo !== null ? ' WHERE ativo = ' . ($ativo ? 1 : 0) : '') . ' ORDER BY nome COLLATE NOCASE');
+    $st = db()->prepare('SELECT * FROM laboratorios WHERE excluido_em IS NULL' . ($ativo !== null ? ' AND ativo = ' . ($ativo ? 1 : 0) : '') . ' ORDER BY nome COLLATE NOCASE');
     $st->execute();
     return $st->fetchAll();
 }

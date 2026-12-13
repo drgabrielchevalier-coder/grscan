@@ -62,7 +62,7 @@ function componentes_mesma_marca(string $marca, string $scanBody, string $tibase
 
 function atendimento_numero_novo(): string {
     $ano = date('Y');
-    $st = db()->prepare("SELECT numero FROM atendimentos WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
+    $st = db()->prepare("SELECT numero FROM (SELECT numero FROM atendimentos UNION ALL SELECT numero FROM numeros_apagados) WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
     $st->execute(["ATD-$ano-%"]);
     $ult = (string)$st->fetchColumn();
     $n = $ult ? (int)substr($ult, -5) + 1 : 1;
@@ -85,7 +85,7 @@ function atendimento_validar(array $d): array {
     $cli = $c['clinica_id'] ? clinica_por_id($c['clinica_id']) : null;
     if (!$cli || !$cli['ativo']) $e[] = 'Escolha uma clínica ativa.';
     if ($c['dentista_id']) {
-        $st = db()->prepare('SELECT COUNT(*) FROM dentistas WHERE id = ? AND clinica_id = ?');
+        $st = db()->prepare('SELECT COUNT(*) FROM dentistas WHERE id = ? AND clinica_id = ? AND excluido_em IS NULL');
         $st->execute([$c['dentista_id'], $c['clinica_id'] ?? 0]);
         if (!(int)$st->fetchColumn()) $e[] = 'O dentista escolhido não é desta clínica.';
     }
@@ -207,7 +207,7 @@ function atendimento_por_id(int $id): ?array {
 
 /* Agenda/lista: período em Y-m-d (inclusive), filtros opcionais */
 function agenda_listar(string $de, string $ate, string $status = '', int $clinicaId = 0): array {
-    $w = ['t.data_hora >= ?', 't.data_hora <= ?']; $p = ["$de 00:00:00", "$ate 23:59:59"];
+    $w = ['t.data_hora >= ?', 't.data_hora <= ?', 't.excluido_em IS NULL']; $p = ["$de 00:00:00", "$ate 23:59:59"];
     if ($status !== '' && isset(ATD_STATUS[$status])) { $w[] = 't.status = ?'; $p[] = $status; }
     if ($clinicaId) { $w[] = 't.clinica_id = ?'; $p[] = $clinicaId; }
     $st = db()->prepare('SELECT t.*, c.nome AS clinica_nome, d.nome AS dentista_nome,
@@ -220,7 +220,7 @@ function agenda_listar(string $de, string $ate, string $status = '', int $clinic
 }
 
 function atendimento_do_orcamento(int $orcamentoId): ?array {
-    $st = db()->prepare('SELECT id, numero FROM atendimentos WHERE orcamento_id = ?');
+    $st = db()->prepare('SELECT id, numero FROM atendimentos WHERE orcamento_id = ? AND excluido_em IS NULL');
     $st->execute([$orcamentoId]);
     return $st->fetch() ?: null;
 }
@@ -232,12 +232,12 @@ function orcamento_previa_conversao(array $o): array {
     $tel = telefone_normalizar($d['telefone'] ?? '') ?: '';
     $clinica = null;
     if ($email !== '') {
-        $st = db()->prepare('SELECT * FROM clinicas WHERE ativo = 1 AND lower(email) = ? LIMIT 1'); $st->execute([$email]); $clinica = $st->fetch() ?: null;
-        if (!$clinica) { $st = db()->prepare('SELECT c.* FROM dentistas d JOIN clinicas c ON c.id = d.clinica_id WHERE c.ativo = 1 AND lower(d.email) = ? LIMIT 1'); $st->execute([$email]); $clinica = $st->fetch() ?: null; }
+        $st = db()->prepare('SELECT * FROM clinicas WHERE ativo = 1 AND excluido_em IS NULL AND lower(email) = ? LIMIT 1'); $st->execute([$email]); $clinica = $st->fetch() ?: null;
+        if (!$clinica) { $st = db()->prepare('SELECT c.* FROM dentistas d JOIN clinicas c ON c.id = d.clinica_id WHERE c.ativo = 1 AND c.excluido_em IS NULL AND d.excluido_em IS NULL AND lower(d.email) = ? LIMIT 1'); $st->execute([$email]); $clinica = $st->fetch() ?: null; }
     }
     if (!$clinica && $tel !== '') {
-        $st = db()->prepare('SELECT * FROM clinicas WHERE ativo = 1 AND telefone = ? LIMIT 1'); $st->execute([$tel]); $clinica = $st->fetch() ?: null;
-        if (!$clinica) { $st = db()->prepare('SELECT c.* FROM dentistas d JOIN clinicas c ON c.id = d.clinica_id WHERE c.ativo = 1 AND d.telefone = ? LIMIT 1'); $st->execute([$tel]); $clinica = $st->fetch() ?: null; }
+        $st = db()->prepare('SELECT * FROM clinicas WHERE ativo = 1 AND excluido_em IS NULL AND telefone = ? LIMIT 1'); $st->execute([$tel]); $clinica = $st->fetch() ?: null;
+        if (!$clinica) { $st = db()->prepare('SELECT c.* FROM dentistas d JOIN clinicas c ON c.id = d.clinica_id WHERE c.ativo = 1 AND c.excluido_em IS NULL AND d.excluido_em IS NULL AND d.telefone = ? LIMIT 1'); $st->execute([$tel]); $clinica = $st->fetch() ?: null; }
     }
     $dentista = null;
     if ($clinica) {
@@ -262,7 +262,7 @@ function orcamento_previa_conversao(array $o): array {
 function atendimento_de_orcamento(int $orcamentoId, array $extra, int $adminId): array {
     $ja = atendimento_do_orcamento($orcamentoId);
     if ($ja) return [(int)$ja['id'], [], true];
-    $st = db()->prepare('SELECT * FROM orcamentos WHERE id = ?'); $st->execute([$orcamentoId]);
+    $st = db()->prepare('SELECT * FROM orcamentos WHERE id = ? AND excluido_em IS NULL'); $st->execute([$orcamentoId]);
     $o = $st->fetch();
     if (!$o) return [null, ['Orçamento não encontrado.'], false];
     $pv = orcamento_previa_conversao($o);

@@ -181,7 +181,7 @@ function link_validar(string $codigo): array {
     if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $codigo)) return [null, 'invalido'];
     $st = db()->prepare('SELECT l.*, t.numero, t.data_hora, t.paciente_ref, t.status, c.nome AS clinica_nome, d.nome AS dentista_nome
         FROM links_download l JOIN atendimentos t ON t.id = l.atendimento_id JOIN clinicas c ON c.id = t.clinica_id
-        LEFT JOIN dentistas d ON d.id = t.dentista_id WHERE l.codigo_hash = ?');
+        LEFT JOIN dentistas d ON d.id = t.dentista_id WHERE l.codigo_hash = ? AND t.excluido_em IS NULL');
     $st->execute([link_codigo_hash($codigo)]);
     $l = $st->fetch();
     if (!$l) return [null, 'invalido'];

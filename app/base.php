@@ -219,7 +219,25 @@ function db_migrar_gestao(PDO $pdo): void {
         criado_em TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS downloads_arquivo ON downloads(arquivo_id);
+    CREATE TABLE IF NOT EXISTS exclusoes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tipo TEXT NOT NULL,
+        item_id INTEGER NOT NULL,
+        descricao TEXT NOT NULL,
+        detalhe TEXT NOT NULL DEFAULT '',
+        admin_id INTEGER REFERENCES admins(id),
+        criado_em TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS numeros_apagados (numero TEXT PRIMARY KEY);
     ");
+    // Lixeira: cada item excluído guarda quando e em qual exclusão (para restaurar tudo que saiu junto)
+    foreach (['orcamentos', 'atendimentos', 'clinicas', 'dentistas', 'laboratorios'] as $t) {
+        $cols = array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), 'name');
+        if (!in_array('excluido_em', $cols, true)) {
+            $pdo->exec("ALTER TABLE $t ADD COLUMN excluido_em TEXT");
+            $pdo->exec("ALTER TABLE $t ADD COLUMN exclusao_id INTEGER");
+        }
+    }
 }
 
 function agora(): string { return date('Y-m-d H:i:s'); }

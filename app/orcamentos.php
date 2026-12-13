@@ -61,14 +61,14 @@ function orcamento_processar(array $d, string $ip): array {
     $pdo = db();
     $pdo->exec('BEGIN IMMEDIATE');
     try {
-        $rep = $pdo->prepare('SELECT * FROM orcamentos WHERE assinatura = ? AND criado_em >= ? ORDER BY id DESC LIMIT 1');
+        $rep = $pdo->prepare('SELECT * FROM orcamentos WHERE assinatura = ? AND excluido_em IS NULL AND criado_em >= ? ORDER BY id DESC LIMIT 1');
         $rep->execute([$assinatura, date('Y-m-d H:i:s', time() - 60)]);
         if ($ja = $rep->fetch()) {
             $pdo->exec('COMMIT');
             return [200, orcamento_resposta($ja['numero'], json_decode($ja['calculo_json'], true)), null];
         }
         $ano = date('Y');
-        $ult = $pdo->prepare("SELECT numero FROM orcamentos WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
+        $ult = $pdo->prepare("SELECT numero FROM (SELECT numero FROM orcamentos UNION ALL SELECT numero FROM numeros_apagados) WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
         $ult->execute(["GRS-$ano-%"]);
         $seq = ($n = $ult->fetchColumn()) ? (int)substr($n, -5) + 1 : 1;
         $numero = sprintf('GRS-%s-%05d', $ano, $seq);
