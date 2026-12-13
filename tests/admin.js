@@ -25,6 +25,12 @@ function totp(segredo, t = Date.now() / 1000) {
   return String(n % 1e6).padStart(6, "0");
 }
 
+// Barra lateral: abre o grupo do item (fica recolhido) e clica nele
+async function menu(p, arq) {
+  await p.$eval(`.sidebar a[href="${arq}"]`, (a) => { const d = a.closest("details"); if (d) d.open = true; });
+  await p.click(`.sidebar a[href="${arq}"]`);
+}
+
 // O painel não aceita o mesmo código duas vezes: espera o próximo intervalo de 30 s quando preciso
 const usados = {};
 async function codigo(seg) {
@@ -98,7 +104,7 @@ async function codigo(seg) {
 
     // ---------- Preços (Tarefa 6) ----------
     const precoPublico = async (id) => (await (await p.request.get(BASE + "/precos-publicos.php")).json()).procedimentos.find((x) => x.id === id);
-    await p.click("nav >> text=Preços"); await p.waitForURL(/precos\.php/);
+    await menu(p, "precos.php"); await p.waitForURL(/precos\.php/);
     await p.fill('[name="proc[orto][preco]"]', "185,00");
     await p.fill('[name="nota"]', "Reajuste de teste");
     await p.click("button[type=submit] >> text=Salvar");
@@ -108,10 +114,10 @@ async function codigo(seg) {
     await pub.goto(BASE + "/#orcamento"); await pub.waitForSelector("#qt-conteudo:not([hidden])");
     await pub.selectOption("#qt-regiao", "barra"); await pub.selectOption(".qt-paciente [data-campo=procedimento]", "orto");
     ok("preços: orçamento público mostra R$ 185,00", (await pub.textContent("#qt-total")).includes("R$ 185,00"), await pub.textContent("#qt-total"));
-    await p.click("nav >> text=Histórico"); await p.waitForURL(/historico\.php/);
+    await menu(p, "historico.php"); await p.waitForURL(/historico\.php/);
     const hist = await p.textContent("main");
     ok("histórico: mostra a mudança, a nota e o administrador", hist.includes("Ortodontia / alinhadores · preço: R$ 180,00 → R$ 185,00") && hist.includes("Reajuste de teste") && hist.includes("Admin Teste"), hist.slice(0, 400));
-    await p.click("nav >> text=Preços");
+    await menu(p, "precos.php");
     await p.fill('[name="proc[orto][preco]"]', "-5");
     await p.click("button[type=submit] >> text=Salvar");
     ok("preços: valor negativo é recusado", (await p.isVisible(".aviso--erro")) && (await precoPublico("orto")).preco === 18500);
