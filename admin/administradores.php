@@ -84,5 +84,5 @@ painel_inicio('Administradores', $admin); ?>
   </form>
 </section>
 </div>
-<script src="painel.js?v=1"></script>
+<script src="painel.js?v=2"></script>
 <?php painel_fim();

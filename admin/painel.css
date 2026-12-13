@@ -81,3 +81,29 @@ textarea { resize: vertical; }
 .alerta-marca { color: var(--gold-1); background: rgba(217, 164, 65, .12); border: 1px solid var(--gold); border-radius: 6px; padding: 2px 8px; font-size: .85em; display: inline-block; }
 tr.outra-marca td { background: rgba(217, 164, 65, .06); }
 h1 .status { font-size: .5em; vertical-align: middle; font-weight: 500; }
+h1 small { font-size: .55em; font-weight: 400; margin-left: 6px; }
+h3 { font-size: 1rem; margin: 18px 0 10px; color: var(--gold-1); font-weight: 600; }
+.aviso--marca { background: rgba(217, 164, 65, .12); border: 1px solid var(--gold); color: var(--gold-1); }
+.tabela--itens td { padding: 6px 4px; } .tabela--itens input { min-width: 90px; } .tabela--itens input.curto { min-width: 56px; } .tabela--itens input.medio { max-width: 100px; }
+.acoes--status { margin-top: 8px; } .form-status { display: flex; gap: 8px; align-items: center; margin: 0; } .form-status input { width: 220px; }
+.linha-tempo { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 2px solid var(--line); display: grid; gap: 12px; }
+.linha-tempo li { position: relative; } .linha-tempo li::before { content: ""; position: absolute; left: -22px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+details.cartao > summary { cursor: pointer; list-style: none; } details.cartao > summary h2 { display: inline; margin: 0; } details.cartao > summary::before { content: "▸ "; color: var(--gold); } details[open].cartao > summary::before { content: "▾ "; }
+details[open].cartao > summary { margin-bottom: 8px; }
+/* Agenda da semana */
+.semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.dia { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 10px; min-height: 180px; display: flex; flex-direction: column; gap: 8px; }
+.dia h2 { font-size: .95rem; margin: 0 0 4px; color: var(--text); } .dia h2 span { color: var(--gold-1); text-transform: lowercase; }
+.dia--hoje { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.evento { display: grid; gap: 3px; padding: 8px 9px; border-radius: 8px; background: var(--panel-2); border-left: 3px solid #6b7fa8; color: var(--text); text-decoration: none; font-size: .88em; }
+.evento:hover { outline: 1px solid var(--gold); } .evento small { color: var(--soft); } .evento .status { justify-self: start; font-size: .78em; }
+.evento--confirmado { border-left-color: var(--gold); } .evento--realizado { border-left-color: #7fb7a8; } .evento--arquivos_enviados { border-left-color: #8f9bd1; }
+.evento--faturado { border-left-color: #c79bd1; } .evento--pago { border-left-color: var(--ok); } .evento--cancelado { border-left-color: var(--danger); opacity: .6; }
+@media (max-width: 900px) {
+  .semana { grid-template-columns: 1fr; } .dia { min-height: 0; } .dia--vazio { display: none; }
+  .form-status { flex-wrap: wrap; } .form-status input { width: 100%; }
+}
+.lista-dia { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.semana-vazia { display: none; }
+@media (max-width: 900px) { .semana-vazia { display: block; } }
+@media (max-width: 640px) { .topo .nav { flex-basis: 100%; order: 3; } .topo .sair-form { margin-left: auto; } .nav a { padding: 6px 10px; } }
