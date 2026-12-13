@@ -141,7 +141,7 @@ const diaMais = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retur
     const urlLink = await p.inputValue("#arq-url");
     ok("link: endereço com código de 43 caracteres", /\/arquivos\/\?t=[A-Za-z0-9_-]{43}$/.test(urlLink), urlLink);
     const wa = await p.getAttribute("#wa-clinica", "href");
-    ok("link: WhatsApp da clínica com a mensagem pronta", wa.startsWith("https://wa.me/5521999990000?text=") && decodeURIComponent(wa).includes(urlLink) && decodeURIComponent(wa).includes("M.S."), wa.slice(0, 120));
+    ok("link: WhatsApp da clínica com a mensagem pronta", wa.startsWith("https://wa.me/5521999990000?text=") && decodeURIComponent(wa).includes(urlLink) && decodeURIComponent(wa).includes("M.S."), decodeURIComponent(wa));
     // Editar o paciente depois de gerar o link (atendimento em "Arquivos enviados")
     await p.click("#editar summary");
     await p.fill("#form-atendimento [name=paciente_ref]", "José Carlos Horta");

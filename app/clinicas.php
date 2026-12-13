@@ -180,17 +180,18 @@ function dentistas_da_clinica(int $clinicaId, bool $soAtivos = false): array {
 
 /* ---------- Laboratórios (recebem os arquivos) ---------- */
 function laboratorio_salvar(array $d, ?int $id, int $adminId): array {
-    $x = ['nome' => texto($d['nome'] ?? '', 120), 'telefone' => telefone_normalizar($d['telefone'] ?? ''), 'email' => texto($d['email'] ?? '', 160), 'obs' => texto($d['obs'] ?? '', 1000)];
+    $x = ['nome' => texto($d['nome'] ?? '', 120), 'telefone' => telefone_normalizar($d['telefone'] ?? ''), 'email' => texto($d['email'] ?? '', 160),
+        'endereco' => texto($d['endereco'] ?? '', 240), 'obs' => texto($d['obs'] ?? '', 1000)];
     $e = [];
     if ($x['nome'] === '') $e[] = 'Informe o nome do laboratório.';
     if ($x['telefone'] === null) $e[] = 'Telefone do laboratório inválido.';
     if ($x['email'] !== '' && !filter_var($x['email'], FILTER_VALIDATE_EMAIL)) $e[] = 'E-mail do laboratório inválido.';
     if ($e) return [null, $e];
     if ($id) {
-        db()->prepare('UPDATE laboratorios SET nome = ?, telefone = ?, email = ?, obs = ? WHERE id = ?')->execute([...array_values($x), $id]);
+        db()->prepare('UPDATE laboratorios SET nome = ?, telefone = ?, email = ?, endereco = ?, obs = ? WHERE id = ?')->execute([...array_values($x), $id]);
         auditar($adminId, 'laboratorio_editado', ['id' => $id]);
     } else {
-        db()->prepare('INSERT INTO laboratorios (nome, telefone, email, obs) VALUES (?, ?, ?, ?)')->execute(array_values($x));
+        db()->prepare('INSERT INTO laboratorios (nome, telefone, email, endereco, obs) VALUES (?, ?, ?, ?, ?)')->execute(array_values($x));
         $id = (int)db()->lastInsertId();
         auditar($adminId, 'laboratorio_criado', ['id' => $id]);
     }

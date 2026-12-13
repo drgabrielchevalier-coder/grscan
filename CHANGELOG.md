@@ -1,5 +1,24 @@
 # Registro de alterações — GR Scan
 
+## 2.10 — 13/12/2026 — WhatsApp da GR Scan no painel (Evolution) e laboratórios do myiTero
+- **WhatsApp ligado ao painel** pela Evolution API do VPS (o celular continua funcionando normalmente):
+  - **Sistema → WhatsApp · conexão** (só o master): URL e chave da Evolution (a chave fica cifrada no servidor,
+    fora do Git), QR Code para conectar, mensagem de teste, desconectar;
+  - **Integrações → WhatsApp**: painel de conversas com lista, busca, contador de não lidas no menu, mensagens
+    novas e confirmação de leitura sem recarregar, envio de texto (Enter envia) e de arquivo até 16 MB, modelos
+    prontos, documentos e fotos recebidos para abrir, nova conversa por dentista, clínica ou número;
+  - **mensagens automáticas** (só para clínicas com o aceite de WhatsApp): agendamento, lembrete na véspera (18h),
+    remarcação (com a data anterior), cancelamento e arquivos disponíveis ao gerar o link. Os textos são editáveis
+    e cada uma pode ser desligada;
+  - na **ficha do atendimento**, o cartão WhatsApp envia qualquer modelo na hora (para o dentista ou a clínica),
+    abre a conversa e mostra o histórico; os arquivos também podem ir direto pela API;
+  - se a Evolution falhar, a mensagem fica na fila e a rotina reenvia (até 3 tentativas); rotina pelo cron da
+    Hostinger a cada 10 minutos ou, sem cron, quando alguém abre o painel.
+- Corrigido: a mensagem pronta dos arquivos voltava sem o link de download depois da troca de modelos.
+- Os três laboratórios conectados no myiTero foram cadastrados automaticamente, uma única vez, com telefone, e-mail e
+  endereço: Indent Lab de Prótese Dentária, Mr Laboratorio de Protese Dentaria e Dias Smile Digital Ltda.
+- O cadastro de laboratório ganhou o campo **Endereço**, que também aparece na lista.
+
 ## 2.9 — 13/12/2026 — Mensagem do WhatsApp mais profissional e correção ao editar atendimento
 - Mensagem dos arquivos no WhatsApp reescrita em tom formal:
   - saudação ao dentista (Dr(a).) ou à equipe da clínica;

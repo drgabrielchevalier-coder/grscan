@@ -8,6 +8,7 @@ if (!getenv('GRSCAN_DADOS')) {
     putenv('GRSCAN_DADOS=' . $tmp);
 }
 putenv('GRSCAN_SEM_EMAIL=1');
+putenv('GRSCAN_SEM_SEMENTES=1');
 
 $GLOBALS['__falhas'] = 0;
 $GLOBALS['__total'] = 0;

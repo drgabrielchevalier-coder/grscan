@@ -138,3 +138,81 @@ document.querySelectorAll("[data-copiar]").forEach(function (b) {
     else { campo.select(); document.execCommand("copy"); feito(); }
   });
 });
+
+/* WhatsApp · conexão: enquanto espera o QR ser lido, confere a situação a cada 3 s */
+(function () {
+  var st = document.getElementById("wa-status");
+  if (!st || st.getAttribute("data-status") !== "conectando") return;
+  var timer = setInterval(function () {
+    fetch("whatsapp-config.php?status=1", { headers: { Accept: "application/json" }, credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.status === "conectado") { clearInterval(timer); location.href = "whatsapp-config.php?ok=atualizado#conexao"; return; }
+      var img = document.querySelector("#wa-qr img");
+      if (img && d.qr && img.getAttribute("src") !== d.qr) img.setAttribute("src", d.qr);
+    }).catch(function () {});
+  }, 3000);
+})();
+
+/* WhatsApp · conversas: novas mensagens a cada 5 s, situação da entrega, não lidas, Enter envia, inserir modelo */
+(function () {
+  var app = document.getElementById("wa-app");
+  if (!app) return;
+  var conv = app.getAttribute("data-conversa");
+  var caixa = document.getElementById("wa-msgs");
+  var desce = function () { if (caixa) caixa.scrollTop = caixa.scrollHeight; };
+  desce();
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function bolha(m) {
+    var b = el("div", "wa-bolha wa-bolha--" + m.direcao); b.setAttribute("data-id", m.id);
+    if (m.tipo !== "texto") {
+      var a = el("div", "wa-anexo", "[" + m.tipo_rotulo + (m.arquivo ? ": " + m.arquivo : "") + "]");
+      if (m.midia) { var l = el("a", "", "Abrir"); l.href = "whatsapp.php?midia=" + m.id; a.appendChild(document.createTextNode(" ")); a.appendChild(l); }
+      b.appendChild(a);
+    }
+    if (m.texto) b.appendChild(el("div", "wa-texto", m.texto));
+    var meta = el("div", "wa-meta", (m.quem ? m.quem + " · " : (m.direcao === "saida" && m.gatilho !== "manual" ? (m.gatilho === "celular" ? "pelo celular · " : "automática · ") : "")) + m.hora);
+    if (m.direcao === "saida") { var c = el("span", "wa-check wa-check--" + m.status); c.title = m.status; meta.appendChild(c); }
+    b.appendChild(meta);
+    return b;
+  }
+  function atualizar() {
+    var desde = caixa ? caixa.getAttribute("data-ultimo") : 0;
+    fetch("whatsapp.php?json=1&c=" + conv + "&desde=" + desde, { headers: { Accept: "application/json" }, credentials: "same-origin" })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (caixa && d.mensagens.length) {
+          var sem = caixa.querySelector(".wa-sem"); if (sem) sem.remove();
+          d.mensagens.forEach(function (m) { if (!caixa.querySelector('[data-id="' + m.id + '"]')) caixa.appendChild(bolha(m)); caixa.setAttribute("data-ultimo", m.id); });
+          desce();
+        }
+        if (d.situacao) Object.keys(d.situacao).forEach(function (id) {
+          var c = caixa && caixa.querySelector('[data-id="' + id + '"] .wa-check');
+          if (c) { c.className = "wa-check wa-check--" + d.situacao[id]; c.title = d.situacao[id]; }
+        });
+        var lista = document.getElementById("wa-conversas");
+        d.conversas.forEach(function (v) {
+          var a = lista && lista.querySelector('.wa-item[data-id="' + v.id + '"]');
+          if (!a) return;
+          var bd = a.querySelector(".wa-badge"); bd.textContent = v.nao_lidas; bd.hidden = !v.nao_lidas || String(v.id) === conv;
+          a.querySelector(".wa-item-txt small").textContent = v.ultima || a.querySelector(".wa-item-txt small").textContent;
+          a.querySelector(".wa-item-lado small").textContent = v.hora;
+        });
+        if (lista && d.conversas.some(function (v) { return !lista.querySelector('.wa-item[data-id="' + v.id + '"]'); })) location.reload();
+        var nav = document.getElementById("wa-nav-badge");
+        if (nav) { nav.textContent = d.nao_lidas; nav.hidden = !d.nao_lidas; }
+      }).catch(function () {});
+  }
+  setInterval(atualizar, 5000);
+  var txt = document.getElementById("wa-texto"), form = document.getElementById("wa-compor");
+  if (txt && form) txt.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (txt.value.trim() || document.getElementById("wa-arquivo").files.length) form.requestSubmit ? form.requestSubmit() : form.submit(); }
+  });
+  if (form) form.addEventListener("submit", function () { var b = document.getElementById("wa-enviar"); b.disabled = true; b.textContent = "Enviando…"; });
+  var arq = document.getElementById("wa-arquivo");
+  if (arq) arq.addEventListener("change", function () { document.getElementById("wa-arquivo-nome").textContent = arq.files.length ? arq.files[0].name + " (a mensagem vira a legenda)" : ""; });
+  var ins = document.getElementById("wa-inserir");
+  if (ins) ins.addEventListener("click", function () {
+    var g = document.getElementById("wa-modelo-gatilho").value, a = document.getElementById("wa-modelo-atd").value;
+    fetch("whatsapp.php?modelo=" + encodeURIComponent(g) + "&atendimento=" + encodeURIComponent(a), { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.ok) { txt.value = d.texto; txt.focus(); }
+    });
+  });
+})();

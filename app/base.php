@@ -229,7 +229,64 @@ function db_migrar_gestao(PDO $pdo): void {
         criado_em TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS numeros_apagados (numero TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS wa_config (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        url TEXT NOT NULL DEFAULT '',
+        chave_cifrada TEXT NOT NULL DEFAULT '',
+        chave_fim TEXT NOT NULL DEFAULT '',
+        instancia TEXT NOT NULL DEFAULT 'grscan',
+        webhook_token TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'nao_configurado',
+        numero TEXT NOT NULL DEFAULT '',
+        perfil TEXT NOT NULL DEFAULT '',
+        qr TEXT NOT NULL DEFAULT '',
+        erro TEXT NOT NULL DEFAULT '',
+        rotina_em TEXT NOT NULL DEFAULT '',
+        atualizado_em TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS wa_conversas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        numero TEXT NOT NULL UNIQUE,
+        nome_whats TEXT NOT NULL DEFAULT '',
+        clinica_id INTEGER REFERENCES clinicas(id) ON DELETE SET NULL,
+        dentista_id INTEGER REFERENCES dentistas(id) ON DELETE SET NULL,
+        ultima_em TEXT NOT NULL DEFAULT '',
+        ultima_texto TEXT NOT NULL DEFAULT '',
+        nao_lidas INTEGER NOT NULL DEFAULT 0,
+        criado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS wa_conversas_ultima ON wa_conversas(ultima_em);
+    CREATE TABLE IF NOT EXISTS wa_mensagens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversa_id INTEGER NOT NULL REFERENCES wa_conversas(id) ON DELETE CASCADE,
+        direcao TEXT NOT NULL,
+        tipo TEXT NOT NULL DEFAULT 'texto',
+        texto TEXT NOT NULL DEFAULT '',
+        arquivo_nome TEXT NOT NULL DEFAULT '',
+        provider_id TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'fila',
+        erro TEXT NOT NULL DEFAULT '',
+        tentativas INTEGER NOT NULL DEFAULT 0,
+        gatilho TEXT NOT NULL DEFAULT 'manual',
+        atendimento_id INTEGER REFERENCES atendimentos(id) ON DELETE SET NULL,
+        admin_id INTEGER REFERENCES admins(id),
+        criado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS wa_mensagens_conversa ON wa_mensagens(conversa_id, id);
+    CREATE INDEX IF NOT EXISTS wa_mensagens_provider ON wa_mensagens(provider_id);
+    CREATE INDEX IF NOT EXISTS wa_mensagens_atendimento ON wa_mensagens(atendimento_id);
+    CREATE INDEX IF NOT EXISTS wa_mensagens_status ON wa_mensagens(status);
+    CREATE TABLE IF NOT EXISTS wa_modelos (
+        gatilho TEXT PRIMARY KEY,
+        ligado INTEGER NOT NULL DEFAULT 1,
+        texto TEXT NOT NULL
+    );
     ");
+    // Laboratórios: endereço
+    $cols = array_column($pdo->query('PRAGMA table_info(laboratorios)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('endereco', $cols, true)) $pdo->exec("ALTER TABLE laboratorios ADD COLUMN endereco TEXT NOT NULL DEFAULT ''");
+    db_sementes($pdo);
     // Lixeira: cada item excluído guarda quando e em qual exclusão (para restaurar tudo que saiu junto)
     foreach (['orcamentos', 'atendimentos', 'clinicas', 'dentistas', 'laboratorios'] as $t) {
         $cols = array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), 'name');
@@ -238,6 +295,27 @@ function db_migrar_gestao(PDO $pdo): void {
             $pdo->exec("ALTER TABLE $t ADD COLUMN exclusao_id INTEGER");
         }
     }
+}
+
+/* Dados iniciais aplicados uma única vez por banco (ex.: laboratórios conectados no myiTero) */
+function db_sementes(PDO $pdo): void {
+    $pdo->exec('CREATE TABLE IF NOT EXISTS sementes (nome TEXT PRIMARY KEY, aplicado_em TEXT NOT NULL)');
+    if (getenv('GRSCAN_SEM_SEMENTES')) return;
+    $semente = 'laboratorios-itero-2026-12';
+    $st = $pdo->prepare('SELECT 1 FROM sementes WHERE nome = ?'); $st->execute([$semente]);
+    if ($st->fetchColumn()) return;
+    $labs = [
+        ['Indent Lab de Prótese Dentária', '552126718077', 'robson@indentlab.com.br', 'R. Passo da Pátria, 264 — Jardim Vinte e Cinco de Agosto, Duque de Caxias/RJ — CEP 25071-220'],
+        ['Mr Laboratorio de Protese Dentaria', '552422310861', 'mrdigital3d@hotmail.com', 'Vl. Macedo, 132 — Centro, Petrópolis/RJ — CEP 25620-130'],
+        ['Dias Smile Digital Ltda', '5521964376260', 'diassmiledigital.lab@gmail.com', 'R. Conde de Porto Alegre, 477, sl. 214 (Edif. Tower Medical Center) — Jardim Vinte e Cinco de Agosto, Duque de Caxias/RJ — CEP 25070-350'],
+    ];
+    $existe = $pdo->prepare('SELECT 1 FROM laboratorios WHERE lower(email) = lower(?) OR lower(nome) = lower(?)');
+    $ins = $pdo->prepare("INSERT INTO laboratorios (nome, telefone, email, endereco, obs) VALUES (?, ?, ?, ?, 'Conectado no myiTero.')");
+    foreach ($labs as $l) {
+        $existe->execute([$l[2], $l[0]]);
+        if (!$existe->fetchColumn()) $ins->execute($l);
+    }
+    $pdo->prepare('INSERT INTO sementes (nome, aplicado_em) VALUES (?, ?)')->execute([$semente, date('Y-m-d H:i:s')]);
 }
 
 function agora(): string { return date('Y-m-d H:i:s'); }
