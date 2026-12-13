@@ -1,0 +1,110 @@
+# Área restrita GR Scan — gestão, portal das clínicas, WhatsApp e Asaas — desenho
+
+**Status:** aguardando aprovação · 13/12/2026
+
+## 1. Por quê
+
+Hoje o painel da GR Scan recebe orçamentos e controla preços, mas o resto da operação (agenda,
+atendimentos, cobrança, nota fiscal, aviso de arquivos prontos, scan body usado) é feito à mão, no
+WhatsApp e em planilhas. Objetivo: levar para uma área restrita, no próprio site, o que o Protea já
+faz para clínicas — gestão completa para a equipe e um portal simples para as clínicas —, com
+**WhatsApp automático** e **cobrança + NFS-e pelo Asaas**.
+
+## 2. Decisões tomadas (13/12)
+
+| Tema | Decisão |
+|---|---|
+| Quem acessa | Equipe GR Scan (painel interno) **e** clínicas (portal próprio) |
+| WhatsApp | Envio automático pela Evolution API, como no Protea; número da GR Scan conectado por QR Code |
+| Asaas | A GR Scan ainda não tem conta: tudo é construído e testado no **sandbox** do Asaas; vai ao ar depois que a conta (CNPJ 69.304.216/0001-47) e a NFS-e do Rio forem ativadas |
+| Cobrança | Avulso: uma cobrança por atendimento. Parceira: fechamento mensal com os atendimentos do mês. **NF emitida sozinha quando o pagamento é confirmado** |
+| Caminho | Ampliar o painel atual (PHP + SQLite fora do `public_html`, mesmo login e visual), trazendo e adaptando o código de Asaas e WhatsApp do Protea |
+
+## 3. O que entra (módulos)
+
+**Painel da equipe (`/admin`, login atual com 2FA)**
+1. **Clínicas e dentistas** — cadastro (razão social, CNPJ/CPF, inscrição municipal, endereço, e-mail
+   de NF, WhatsApp, região, modalidade avulso/parceira), dentistas da clínica, laboratórios parceiros.
+2. **Agenda e atendimentos** — o orçamento aceito vira atendimento; agenda por dia/semana; status
+   (agendado → confirmado → realizado → arquivos enviados → faturado → pago); por paciente:
+   procedimento, dentes, e para implante a **marca, conexão, scan body e TiBase usados** (checagem
+   "scan body e TiBase da mesma marca", do guia de compatibilidade).
+3. **Arquivos do escaneamento** — registro de que os arquivos foram exportados (STL/PLY) e para onde
+   (dentista, laboratório, MyiTero); upload opcional de um `.zip` por caso, guardado fora da pasta
+   pública, com prazo de retenção (padrão 90 dias) e download só por link autenticado.
+4. **Cobrança** — cobrança por atendimento ou fechamento mensal no Asaas (PIX, boleto, cartão);
+   situação atualizada pelo webhook do Asaas; NFS-e emitida pelo Asaas na confirmação do pagamento,
+   com o PDF/XML guardado no caso; cancelamento/estorno registrado, nunca apagado.
+5. **WhatsApp** — conexão do número por QR Code; mensagens automáticas com modelo editável:
+   confirmação do agendamento, lembrete na véspera, "arquivos salvos e disponíveis" (com os dados do
+   scan body, como a mensagem enviada ao Dr. Caio), link de pagamento, NF emitida, cobrança vencida.
+   Histórico de cada envio; se a conexão cair, vira botão "enviar com 1 clique".
+6. **Componentes** — scan bodies e TiBases em estoque, baixa automática ao registrar no atendimento
+   (Transfer Digital Singular = uso único), alerta de estoque mínimo.
+7. **Financeiro e indicadores** — a receber, recebido, inadimplência, custos fixos e variáveis,
+   faturamento por clínica e por mês, exportação CSV (a "Etapa C" do desenho de 18/11).
+
+**Portal da clínica (`/clinica`)**
+- Login por e-mail + senha (convite enviado pela GR Scan) com recuperação por e-mail; sem 2FA
+  obrigatório, mas com bloqueio de tentativas e sessão separada da equipe.
+- Ver atendimentos e status; baixar os arquivos do caso (quando houver upload) ou pedir envio ao
+  laboratório; ver e pagar cobranças (link do Asaas); baixar NF; pedir novo agendamento (usa o
+  orçamento online já existente, com os dados da clínica preenchidos).
+- Cada clínica vê só os próprios casos (todas as consultas filtradas pela clínica da sessão).
+
+## 4. Arquitetura
+
+```
+public_html/
+  admin/            painel da equipe (amplia o atual)
+  clinica/          portal das clínicas (novo)
+  webhooks/asaas.php      recebe eventos de pagamento e de nota (token próprio)
+  app/              código compartilhado (bloqueado por .htaccess)
+    clinicas.php, atendimentos.php, arquivos.php, componentes.php
+    asaas.php       cliente da API v3 (sandbox/produção), adaptado de protea/api/billing-lib.php
+    whatsapp.php    cliente Evolution + fila de envio, adaptado de protea/api/whatsapp-lib.php
+    mensagens.php   modelos de mensagem com variáveis ({clinica}, {paciente_iniciais}, {scanbody}…)
+grscan-dados/ (fora do public_html)
+  grscan.sqlite     banco atual + tabelas novas
+  arquivos/         .zip dos casos (retenção configurável)
+  config.local.php  chave do Asaas, token do webhook, URL/chave da Evolution (nunca no Git)
+```
+
+- **Tabelas novas:** `clinicas`, `dentistas`, `laboratorios`, `usuarios_clinica`, `atendimentos`,
+  `atendimento_itens` (procedimento, dentes, implante: marca/conexão/scan body/TiBase),
+  `arquivos`, `cobrancas` (id Asaas, valor em centavos, status, link), `notas_fiscais`,
+  `mensagens_whatsapp` (fila e histórico), `componentes`, `componentes_movimentos`, `custos`.
+- **Cron** (Hostinger, a cada 15 min): fila do WhatsApp, lembretes da véspera, sincronização de
+  cobranças que o webhook não confirmou, limpeza de arquivos vencidos.
+- **Dinheiro em centavos; datas no fuso de São Paulo**, como no resto do site.
+
+## 5. Segurança e LGPD
+
+- Segredos só em `config.local.php` fora do `public_html`; nada no Git.
+- Webhook do Asaas validado por token; idempotente (o mesmo evento duas vezes não duplica nada).
+- Portal: cada consulta filtrada por `clinica_id` da sessão; testes automáticos tentando acessar caso
+  de outra clínica (deve dar 404).
+- Paciente: só iniciais ou primeiro nome nas mensagens e no portal; nome completo só no painel da
+  equipe; arquivos com retenção e exclusão; auditoria de quem baixou cada arquivo.
+- WhatsApp: só para números de clínicas cadastradas que aceitaram receber mensagens (registro do aceite).
+- CSRF, CSP sem inline, bloqueio de tentativas e sessão segura, como no painel atual.
+
+## 6. Etapas (cada uma vai ao ar sozinha, com versão +0,1)
+
+| Etapa | Conteúdo | Depende de você |
+|---|---|---|
+| **B1** | Clínicas, dentistas, laboratórios, agenda e atendimentos (orçamento → atendimento), scan body/TiBase por implante | — |
+| **B2** | WhatsApp automático (Evolution), modelos e histórico; botão de 1 clique como reserva | URL e chave do servidor Evolution (o mesmo do Protea serve) e o número da GR Scan para escanear o QR |
+| **B3** | Asaas: clientes, cobrança por atendimento, fechamento mensal, webhook, NFS-e automática — **no sandbox** | Conta sandbox do Asaas (gratuita); depois a conta real com NFS-e do Rio ativada |
+| **B4** | Portal da clínica: login por convite, casos, arquivos, pagamentos, NF, novo agendamento | — |
+| **B5** | Componentes e estoque, custos, financeiro, indicadores e exportação | — |
+
+Cada etapa terá plano passo a passo em `docs/superpowers/plans/`, testes (PHP local + Playwright)
+e um commit por tarefa. Nada vai para o branch de produção sem a sua autorização.
+
+## 7. Pontos em aberto
+
+1. Retenção dos arquivos no servidor: 90 dias está bom? (O plano da Hostinger tem limite de disco.)
+2. Fechamento mensal das parceiras: vencimento em que dia do mês?
+3. A NF deve sair no nome da clínica (CNPJ) ou pode sair para o dentista (CPF) quando a clínica
+   não tiver CNPJ? (Proposta: o cadastro escolhe.)
