@@ -317,3 +317,5 @@ input, select, textarea { background: #fff; }
 .aviso--lixeira form { margin: 0; }
 .acoes-linha { white-space: nowrap; }
 .acoes-linha form { display: inline-block; margin: 0 4px 0 0; }
+.tabela td.endereco { min-width: 220px; font-size: .9em; color: var(--soft); }
+.nowrap { white-space: nowrap; }

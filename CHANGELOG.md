@@ -1,5 +1,10 @@
 # Registro de alterações — GR Scan
 
+## 2.10 — 13/12/2026 — Laboratórios do myiTero
+- Os três laboratórios conectados no myiTero foram cadastrados automaticamente, uma única vez, com telefone, e-mail e
+  endereço: Indent Lab de Prótese Dentária, Mr Laboratorio de Protese Dentaria e Dias Smile Digital Ltda.
+- O cadastro de laboratório ganhou o campo **Endereço**, que também aparece na lista.
+
 ## 2.9 — 13/12/2026 — Mensagem do WhatsApp mais profissional e correção ao editar atendimento
 - Mensagem dos arquivos no WhatsApp reescrita em tom formal:
   - saudação ao dentista (Dr(a).) ou à equipe da clínica;
