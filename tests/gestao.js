@@ -1,0 +1,169 @@
+/* Testes de navegador da gestão (etapa B1): clínicas, atendimentos, agenda, conversão de orçamento e barra lateral.
+   Sobe o próprio servidor PHP numa porta livre, com banco temporário.
+   Uso: node tests/gestao.js [pasta-temporaria]  (Playwright instalado) */
+const { chromium } = require("playwright");
+const { spawn } = require("child_process");
+const crypto = require("crypto"), fs = require("fs"), os = require("os"), path = require("path");
+
+const RAIZ = path.join(__dirname, "..");
+const DADOS = path.join(process.argv[2] || os.tmpdir(), "grscan-gestao-" + process.pid);
+const PORTA = 8192, BASE = "http://127.0.0.1:" + PORTA;
+const EMAIL = "grscan@implantstore.com.br", SENHA = "senha-forte-do-teste-123";
+const SHOTS = process.env.GRSCAN_CAPTURAS || "";
+const results = [];
+const ok = (name, cond, info = "") => { results.push({ name, pass: !!cond }); console.log((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  -> " + String(info).slice(0, 300))); };
+
+function base32dec(s) {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = "";
+  for (const c of s.replace(/[\s=]/g, "").toUpperCase()) bits += A.indexOf(c).toString(2).padStart(5, "0");
+  const bytes = []; for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(bytes);
+}
+function totp(segredo, t = Date.now() / 1000) {
+  const cont = Buffer.alloc(8); cont.writeBigUInt64BE(BigInt(Math.floor(t / 30)));
+  const h = crypto.createHmac("sha1", base32dec(segredo)).update(cont).digest();
+  const o = h[19] & 15, n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1e6).padStart(6, "0");
+}
+const diaMais = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+(async () => {
+  fs.rmSync(DADOS, { recursive: true, force: true }); fs.mkdirSync(DADOS, { recursive: true });
+  const srv = spawn("php", ["-S", "127.0.0.1:" + PORTA, "-t", RAIZ], { env: { ...process.env, GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1" }, stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 800));
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const p = await ctx.newPage();
+  const erros = [];
+  p.on("pageerror", (e) => erros.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error") erros.push(m.text()); });
+  const foto = async (nome) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, nome + ".png"), fullPage: true }); };
+  try {
+    // ---------- Sem login ----------
+    for (const pg of ["agenda.php", "atendimentos.php", "clinicas.php", "laboratorios.php"]) {
+      const r = await p.request.get(BASE + "/admin/" + pg, { maxRedirects: 0 });
+      ok("sem login: " + pg + " redireciona para entrar", r.status() === 302 && /entrar\.php/.test(r.headers()["location"] || ""), r.status());
+    }
+
+    // ---------- Instalação e login (master) ----------
+    await p.goto(BASE + "/admin/instalar.php");
+    const chave = fs.readFileSync(path.join(DADOS, "grscan-config.php"), "utf8").match(/'chave_instalacao'\s*=>\s*'([^']+)'/)[1];
+    await p.fill("[name=chave]", chave); await p.fill("[name=nome]", "Gabriel Teste");
+    await p.fill("[name=senha]", SENHA); await p.fill("[name=senha2]", SENHA); await p.click("button[type=submit]");
+    await p.waitForSelector("#totp-segredo");
+    const segredo = (await p.textContent("#totp-segredo")).replace(/\s/g, "");
+    await p.fill("[name=codigo]", totp(segredo)); await p.click("button[type=submit]");
+    await p.waitForURL(/admin\/(index\.php)?$/);
+    ok("login master: entra no painel", (await p.textContent(".profile")).includes("master"));
+
+    // ---------- Barra lateral ----------
+    ok("barra lateral: visível no computador", await p.isVisible(".sidebar"));
+    ok("barra lateral: itens de gestão", (await p.locator('.sidebar a[href="agenda.php"], .sidebar a[href="atendimentos.php"], .sidebar a[href="clinicas.php"]').count()) === 3);
+    ok("barra lateral: integrações futuras marcadas como em breve", (await p.locator(".nav-subitem--breve").count()) >= 3);
+
+    // ---------- Clínica ----------
+    await p.goto(BASE + "/admin/clinicas.php");
+    await p.click("text=Nova clínica");
+    await p.fill("[name=nome]", "Clínica Sorriso"); await p.fill("[name=documento]", "69.304.216/0001-48");
+    await p.click("button >> text=Salvar");
+    ok("clínica: CNPJ inválido mostra erro e mantém o digitado", (await p.textContent(".aviso--erro")).includes("CNPJ inválido") && (await p.inputValue("[name=nome]")) === "Clínica Sorriso");
+    await p.fill("[name=documento]", "69.304.216/0001-47"); await p.fill("[name=telefone]", "(21) 99999-0000");
+    await p.check("[name=whatsapp_consentimento]"); await p.check("[name=parceira]");
+    await p.click("button >> text=Salvar");
+    await p.waitForURL(/clinicas\.php\?id=\d+/);
+    ok("clínica: salva com CNPJ válido", (await p.textContent(".aviso--ok")).includes("salvo"));
+    ok("clínica: consentimento do WhatsApp gravado com data", (await p.textContent("h1")).includes("WhatsApp autorizado") && (await p.textContent("form.form--grade")).includes("desde"));
+    await p.fill("#dentistas [name=nome]", "Dra. Ana"); await p.fill("#dentistas [name=cro]", "RJ-123");
+    await p.click("button >> text=Adicionar dentista");
+    ok("clínica: dentista adicionado", (await p.textContent("#dentistas")).includes("Dra. Ana"));
+    const clinicaUrl = p.url().replace(/[&#].*$/, "");
+    await foto("gestao-clinica");
+
+    // ---------- Laboratório ----------
+    await p.goto(BASE + "/admin/laboratorios.php");
+    await p.fill("[name=nome]", "Lab Prótese RJ"); await p.click("button >> text=Cadastrar laboratório");
+    ok("laboratório: cadastrado", (await p.textContent("table")).includes("Lab Prótese RJ"));
+
+    // ---------- Atendimento ----------
+    const amanha = diaMais(1);
+    await p.goto(clinicaUrl); await p.click("text=Novo atendimento");
+    ok("atendimento: clínica já vem escolhida pela ficha", (await p.$eval("#sel-clinica option:checked", (o) => o.textContent)) === "Clínica Sorriso");
+    await p.selectOption("#sel-dentista", { label: "Dra. Ana" });
+    await p.selectOption("[name=laboratorio_id]", { label: "Lab Prótese RJ" });
+    await p.fill("[name=data_hora]", amanha + "T10:30"); await p.fill("[name=paciente_ref]", "Maria da Silva"); await p.fill("[name=valor]", "385,00");
+    await p.fill("[name='itens[0][dente]']", "36"); await p.fill("[name='itens[0][marca_implante]']", "Neodent");
+    await p.fill("[name='itens[0][scan_body]']", "Neodent GM"); await p.fill("[name='itens[0][tibase]']", "Neodent GM TiBase");
+    await p.click("#mais-implante");
+    await p.fill("[name='itens[1][dente]']", "46"); await p.fill("[name='itens[1][marca_implante]']", "Neodent");
+    await p.fill("[name='itens[1][scan_body]']", "Singular Gold HE 4.1");
+    await p.click("button >> text=Agendar atendimento");
+    ok("atendimento: nome completo do paciente é recusado (LGPD)", (await p.textContent(".aviso--erro")).includes("LGPD"));
+    ok("atendimento: implantes digitados continuam no formulário", (await p.inputValue("[name='itens[1][scan_body]']")) === "Singular Gold HE 4.1");
+    await p.fill("[name=paciente_ref]", "M.S.");
+    await p.click("button >> text=Agendar atendimento");
+    await p.waitForURL(/atendimentos\.php\?id=\d+/);
+    const atdUrl = p.url().replace(/&.*$/, "");
+    ok("atendimento: criado com número ATD-", /ATD-\d{4}-00001/.test(await p.textContent("h1")));
+    ok("atendimento: aviso de componente de outra marca", (await p.textContent(".aviso--marca")).includes("1 implante(s)") && (await p.locator("section.cartao tr.outra-marca").count()) === 1);
+    ok("status: agendado só oferece Confirmar e Cancelar", JSON.stringify(await p.$$eval("[data-status]", (x) => x.map((e) => e.dataset.status))) === '["confirmado","cancelado"]');
+    await p.click("[data-status=confirmado]"); await p.waitForURL(/ok=status/);
+    await p.click("[data-status=realizado]"); await p.waitForURL(/ok=status/);
+    ok("status: confirmado → realizado", (await p.textContent("h1")).includes("Realizado"));
+    ok("status: realizado não oferece cancelar (transição inválida sem botão)", (await p.locator("[data-status=cancelado]").count()) === 0);
+    ok("linha do tempo: 3 eventos", (await p.locator(".linha-tempo li").count()) === 3);
+    // Transição inválida forçada pelo POST (sem botão) é recusada pelo servidor
+    const csrf = await p.getAttribute("form.form-status [name=csrf]", "value");
+    let r = await p.request.post(atdUrl, { form: { csrf, acao: "status", para: "pago", nota: "x" } });
+    ok("status: transição inválida enviada à mão é recusada", (await r.text()).includes("Não é possível passar"));
+    r = await p.request.post(atdUrl, { form: { acao: "status", para: "arquivos_enviados" } });
+    ok("CSRF: POST sem token é recusado (403)", r.status() === 403, r.status());
+    await foto("gestao-atendimento");
+
+    // ---------- Agenda ----------
+    await p.goto(BASE + "/admin/agenda.php?semana=" + amanha);
+    ok("agenda: atendimento aparece no dia certo", (await p.textContent(`.dia[data-dia="${amanha}"]`)).includes("Clínica Sorriso"));
+    ok("agenda: mostra só as iniciais do paciente", (await p.textContent(`.dia[data-dia="${amanha}"]`)).includes("M.S."));
+    await foto("gestao-agenda");
+    await p.goto(BASE + "/admin/");
+    ok("início: cartão Hoje e amanhã lista o atendimento", (await p.textContent("#hoje-amanha")).includes("Clínica Sorriso"));
+
+    // ---------- Orçamento pelo site → atendimento ----------
+    r = await p.request.post(BASE + "/orcamento.php", { data: {
+      regiao: "niteroi", pacientes: [{ procedimento: "implante", implantes: 1, transfers: 1, tibases: 1 }], dentes: "21", elementos: "1",
+      data_desejada: "", obs: "", nome: "Dra. Carla Nova", clinica: "Clínica Gama", cro: "RJ-9", telefone: "(21) 97777-0000",
+      email: "carla@gama.test", preferencia: "WhatsApp", aceite_privacidade: true, website: "" } });
+    const orc = await r.json();
+    ok("orçamento: enviado pelo site", orc.ok, JSON.stringify(orc));
+    await p.goto(BASE + "/admin/orcamentos.php");
+    await p.click(`a >> text=${orc.numero}`);
+    await p.click("text=Converter em atendimento");
+    ok("conversão: avisa que a clínica será criada", (await p.textContent(".chave")).includes("nova clínica será criada"));
+    await p.fill("[name=data_hora]", diaMais(2) + "T09:00"); await p.fill("[name=paciente_ref]", "R.");
+    await p.click("button >> text=Criar atendimento");
+    await p.waitForURL(/ok=convertido/);
+    ok("conversão: atendimento criado com a clínica do orçamento", (await p.textContent(".chave")).includes("Clínica Gama"));
+    await p.goto(BASE + "/admin/orcamentos.php");
+    ok("conversão: orçamento aparece como convertido", (await p.textContent("table")).includes("convertido"));
+    await p.click(`a >> text=${orc.numero}`);
+    ok("conversão: botão vira link para o atendimento", (await p.locator("text=Converter em atendimento").count()) === 0 && (await p.locator("a >> text=/Atendimento ATD-/").count()) === 1);
+    await p.goto(BASE + "/admin/" + "atendimentos.php?orcamento=" + (await p.url()).match(/id=(\d+)/)[1]);
+    ok("conversão: tentar de novo abre o atendimento existente", /ok=ja/.test(p.url()));
+
+    // ---------- Celular ----------
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.goto(BASE + "/admin/atendimentos.php");
+    ok("celular: barra lateral escondida", !(await p.isVisible(".sidebar .brand")) || (await p.$eval(".sidebar", (e) => e.getBoundingClientRect().right)) <= 0);
+    await p.click(".mobile-menu"); await p.waitForTimeout(400);
+    ok("celular: botão de menu abre a barra lateral", (await p.$eval(".sidebar", (e) => e.getBoundingClientRect().left)) >= 0);
+    ok("celular: página sem rolagem horizontal", (await p.evaluate(() => document.documentElement.scrollWidth)) <= 391);
+    await foto("gestao-celular");
+    ok("gestão: sem erros de JS nem de CSP", erros.length === 0, erros.join(" | "));
+  } catch (e) {
+    ok("execução sem exceções", false, e.stack);
+  }
+  await b.close(); srv.kill();
+  fs.rmSync(DADOS, { recursive: true, force: true });
+  const f = results.filter((x) => !x.pass).length;
+  console.log(`\n${results.length - f}/${results.length} passaram`);
+  process.exit(f ? 1 : 0);
+})();

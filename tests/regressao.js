@@ -66,6 +66,14 @@ const nextWeekday = () => { for (let i = 1; i < 10; i++) { const d = new Date();
   ok("contato: e-mail do rodapé com link", (await p.getAttribute(".footer [data-email]", "href")) === "mailto:grscan@implantstore.com.br");
   ok("contato: botão flutuante de WhatsApp visível", await p.isVisible(".wa-float"));
   ok("rodapé: CNPJ", (await p.textContent(".footer__copy")).includes("69.304.216/0001-47"));
+  ok("área restrita: botão Entrar no cabeçalho (desktop)", (await p.isVisible(".header__login")) && (await p.getAttribute(".header__login", "href")) === "entrar/");
+  ok("área restrita: link no rodapé", (await p.locator('.footer a[href="entrar/"]').count()) === 1);
+  {
+    const q = await b.newPage(); await q.goto(BASE + "/entrar/");
+    ok("área restrita: /entrar/ leva ao login da equipe", (await q.getAttribute("#entrar-equipe", "href")) === "../admin/entrar.php");
+    ok("área restrita: /entrar/ fora do Google (noindex)", ((await q.getAttribute('meta[name="robots"]', "content")) || "").includes("noindex"));
+    await q.close();
+  }
   ok("FAQ com 7+ perguntas", (await p.locator("#faq details").count()) >= 7);
   ok("ano no rodapé", (await p.textContent("#ano")) == String(new Date().getFullYear()));
 
@@ -175,6 +183,12 @@ const nextWeekday = () => { for (let i = 1; i < 10; i++) { const d = new Date();
   await p.goto(BASE + "/convite/?r=niteroi", { waitUntil: "load" }); await p.waitForSelector("#qt-conteudo:not([hidden])", { timeout: 8000 });
   ok("convite: /convite/?r=niteroi abre o orçamento com Niterói", (await p.inputValue("#qt-regiao")) === "niteroi" && (await p.evaluate(() => document.getElementById("qt-modal").open)));
   ok("convite: origem guardada na aba", (await p.evaluate(() => sessionStorage.getItem("grscan_origem"))) === "convite");
+  await p.context().close();
+  p = await newPage(b, { width: 390, height: 844 }, { mobile: true });
+  await p.goto(BASE + "/", { waitUntil: "load" });
+  ok("área restrita: no celular o botão fica dentro do menu", !(await p.isVisible(".header__login")));
+  await p.click(".nav-toggle"); await p.waitForTimeout(500);
+  ok("área restrita: menu do celular tem Entrar", await p.isVisible(".nav__login"));
   await p.context().close();
   p = await newPage(b, { width: 390, height: 844 }, { mobile: true });
   await p.goto(BASE + "/convite/?r=%3Cscript%3Ealert(1)%3C/script%3E", { waitUntil: "load" }); await p.waitForSelector("#qt-conteudo:not([hidden])", { timeout: 8000 });

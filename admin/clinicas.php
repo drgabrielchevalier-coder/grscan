@@ -1,0 +1,148 @@
+<?php
+/* Clínicas (e dentistas/laboratórios clientes): lista, ficha, edição, dentistas e consentimento do WhatsApp. */
+require __DIR__ . '/../app/painel.php';
+require __DIR__ . '/../app/atendimentos.php';
+$admin = exigir_admin();
+$aid = (int)$admin['id'];
+$erros = [];
+$ok = (string)($_GET['ok'] ?? '');
+$id = isset($_GET['id']) ? (int)$_GET['id'] : null;
+$novo = isset($_GET['novo']);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_verificar();
+    $acao = $_POST['acao'] ?? '';
+    if ($acao === 'salvar') {
+        [$sid, $erros] = clinica_salvar($_POST, $id, $aid);
+        if ($sid) { header('Location: clinicas.php?id=' . $sid . '&ok=salvo', true, 303); exit; }
+    } elseif ($acao === 'ativo' && $id) {
+        clinica_ativar($id, ($_POST['valor'] ?? '') === '1', $aid);
+        header('Location: clinicas.php?id=' . $id . '&ok=situacao', true, 303); exit;
+    } elseif ($acao === 'dentista' && $id) {
+        [$did, $erros] = dentista_salvar($id, $_POST, inteiro_ou_null($_POST['dentista_id'] ?? '') ?: null, $aid);
+        if ($did) { header('Location: clinicas.php?id=' . $id . '&ok=dentista#dentistas', true, 303); exit; }
+    } elseif ($acao === 'dentista_ativo' && $id) {
+        dentista_ativar($id, (int)($_POST['dentista_id'] ?? 0), ($_POST['valor'] ?? '') === '1', $aid);
+        header('Location: clinicas.php?id=' . $id . '&ok=dentista#dentistas', true, 303); exit;
+    }
+}
+
+$MSG = ['salvo' => 'Cadastro salvo.', 'situacao' => 'Situação atualizada.', 'dentista' => 'Dentistas atualizados.'];
+$regioes = regioes_ids();
+
+/* Formulário da clínica (novo ou edição); com erro, mostra o que foi digitado */
+function form_clinica(array $c, array $regioes, bool $comErro): void {
+    $v = fn($k, $pad = '') => h($comErro ? ($_POST[$k] ?? $pad) : ($c[$k] ?? $pad));
+    $marcado = fn($k) => ($comErro ? !empty($_POST[$k]) : !empty($c[$k])) ? ' checked' : '';
+    $tipoAtual = $comErro ? ($_POST['tipo'] ?? 'clinica') : ($c['tipo'] ?? 'clinica');
+    $regAtual = $comErro ? ($_POST['regiao'] ?? '') : ($c['regiao'] ?? ''); ?>
+  <form method="post" class="form form--grade"><?= csrf_campo() ?><input type="hidden" name="acao" value="salvar">
+    <label>Nome<input name="nome" required maxlength="120" value="<?= $v('nome') ?>"></label>
+    <label>Tipo<select name="tipo"><?php foreach (CLINICA_TIPOS as $k => $n): ?><option value="<?= $k ?>"<?= $tipoAtual === $k ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select></label>
+    <label>CNPJ ou CPF (a nota fiscal sai neste documento)<input name="documento" inputmode="numeric" maxlength="20" value="<?= h($comErro ? ($_POST['documento'] ?? '') : documento_formatado($c['documento'] ?? '')) ?>"></label>
+    <label>Razão social / nome na nota<input name="razao_social" maxlength="160" value="<?= $v('razao_social') ?>"></label>
+    <label>E-mail<input name="email" type="email" maxlength="160" value="<?= $v('email') ?>"></label>
+    <label>WhatsApp / telefone<input name="telefone" inputmode="tel" maxlength="25" value="<?= h($comErro ? ($_POST['telefone'] ?? '') : telefone_formatado($c['telefone'] ?? '')) ?>"></label>
+    <label class="largo">Endereço<input name="endereco" maxlength="240" value="<?= $v('endereco') ?>"></label>
+    <label>Cidade<input name="cidade" maxlength="80" value="<?= $v('cidade') ?>"></label>
+    <label>Região (taxa de deslocamento)<select name="regiao"><option value="">—</option><?php foreach ($regioes as $k => $n): ?><option value="<?= h($k) ?>"<?= $regAtual === $k ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select></label>
+    <label>Dia de vencimento do fechamento<input name="dia_vencimento" type="number" min="1" max="28" value="<?= $v('dia_vencimento', '10') ?>"></label>
+    <label class="check"><input type="checkbox" name="parceira" value="1"<?= $marcado('parceira') ?>> Parceira (fechamento mensal)</label>
+    <label class="check largo"><input type="checkbox" name="whatsapp_consentimento" value="1"<?= $marcado('whatsapp_consentimento') ?>> Autoriza mensagens automáticas no WhatsApp
+      <?php if (!empty($c['whatsapp_consentimento'])): ?><small class="dica">(desde <?= h(date('d/m/Y H:i', strtotime($c['whatsapp_consentimento']))) ?>)</small><?php endif; ?></label>
+    <label class="largo">Observações<textarea name="obs" rows="3" maxlength="2000"><?= $v('obs') ?></textarea></label>
+    <div class="acoes largo"><button type="submit" class="btn btn--gold">Salvar</button></div>
+  </form>
+<?php }
+
+// ---------- Nova clínica ----------
+if ($novo) {
+    painel_inicio('Nova clínica', $admin); ?>
+<p><a href="clinicas.php">← Clínicas</a></p>
+<h1>Nova clínica</h1>
+<?= $erros ? aviso(implode("\n", $erros)) : '' ?>
+<section class="cartao"><?php form_clinica([], $regioes, (bool)$erros); ?></section>
+<?php painel_fim(); exit;
+}
+
+// ---------- Ficha ----------
+if ($id) {
+    $c = clinica_por_id($id);
+    if (!$c) { http_response_code(404); painel_inicio('Não encontrada', $admin); echo '<h1>Clínica não encontrada</h1><p><a href="clinicas.php">Voltar</a></p>'; painel_fim(); exit; }
+    $dentistas = dentistas_da_clinica($id);
+    $st = db()->prepare('SELECT * FROM atendimentos WHERE clinica_id = ? ORDER BY data_hora DESC LIMIT 15'); $st->execute([$id]);
+    $atds = $st->fetchAll();
+    $erroForm = $erros && ($_POST['acao'] ?? '') === 'salvar';
+    painel_inicio($c['nome'], $admin); ?>
+<p><a href="clinicas.php">← Clínicas</a></p>
+<h1><?= h($c['nome']) ?> <span class="status"><?= h(CLINICA_TIPOS[$c['tipo']] ?? $c['tipo']) ?></span>
+  <?= $c['parceira'] ? '<span class="status status--convite">parceira</span>' : '' ?>
+  <?= !$c['ativo'] ? '<span class="status status--cancelado">inativa</span>' : '' ?>
+  <?= $c['whatsapp_consentimento'] ? '<span class="status status--ok">WhatsApp autorizado</span>' : '' ?></h1>
+<?= isset($MSG[$ok]) ? aviso($MSG[$ok], 'ok') : '' ?>
+<?= $erros ? aviso(implode("\n", $erros)) : '' ?>
+<p class="acoes"><a class="btn btn--gold" href="atendimentos.php?novo=1&amp;clinica=<?= $id ?>">Novo atendimento</a>
+  <?php if ($c['telefone']): ?><a class="btn btn--line" href="https://wa.me/<?= h($c['telefone']) ?>" target="_blank" rel="noopener">WhatsApp <?= h(telefone_formatado($c['telefone'])) ?></a><?php endif; ?></p>
+<section class="cartao">
+  <h2>Dados</h2>
+  <?php form_clinica($c, $regioes, $erroForm); ?>
+</section>
+<section class="cartao" id="dentistas">
+  <h2>Dentistas</h2>
+  <?php if (!$dentistas): ?><p class="vazio">Nenhum dentista cadastrado.</p><?php else: ?>
+  <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Nome</th><th>CRO</th><th>WhatsApp</th><th>E-mail</th><th>Situação</th><th></th></tr></thead><tbody>
+  <?php foreach ($dentistas as $d): ?>
+    <tr><td><?= h($d['nome']) ?></td><td><?= h($d['cro'] ?: '—') ?></td><td><?= h($d['telefone'] ? telefone_formatado($d['telefone']) : '—') ?></td><td><?= h($d['email'] ?: '—') ?></td>
+      <td><span class="status"><?= $d['ativo'] ? 'ativo' : 'inativo' ?></span></td>
+      <td><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista_ativo"><input type="hidden" name="dentista_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="valor" value="<?= $d['ativo'] ? '0' : '1' ?>">
+        <button type="submit" class="btn btn--line btn--sm"><?= $d['ativo'] ? 'Desativar' : 'Reativar' ?></button></form></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+  <form method="post" class="form form--linha"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista">
+    <label>Nome<input name="nome" required maxlength="120"></label>
+    <label>CRO<input name="cro" maxlength="30"></label>
+    <label>WhatsApp<input name="telefone" inputmode="tel" maxlength="25"></label>
+    <label>E-mail<input name="email" type="email" maxlength="160"></label>
+    <button type="submit" class="btn btn--line">Adicionar dentista</button>
+  </form>
+</section>
+<section class="cartao">
+  <h2>Últimos atendimentos</h2>
+  <?php if (!$atds): ?><p class="vazio">Nenhum atendimento ainda.</p><?php else: ?>
+  <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Número</th><th>Data</th><th>Paciente</th><th class="num">Valor</th><th>Status</th></tr></thead><tbody>
+  <?php foreach ($atds as $t): ?>
+    <tr><td><a href="atendimentos.php?id=<?= (int)$t['id'] ?>"><?= h($t['numero']) ?></a></td><td><?= h(date('d/m/Y H:i', strtotime($t['data_hora']))) ?></td>
+      <td><?= h($t['paciente_ref']) ?></td><td class="num"><?= brl_painel($t['valor_centavos'] === null ? null : (int)$t['valor_centavos']) ?></td>
+      <td><span class="status status--<?= h($t['status']) ?>"><?= h(ATD_STATUS[$t['status']] ?? $t['status']) ?></span></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+</section>
+<section class="cartao">
+  <form method="post" class="confirmar" data-pergunta="<?= $c['ativo'] ? 'Desativar ' . h($c['nome']) . '? Ela some das listas, mas o histórico fica guardado.' : '' ?>"><?= csrf_campo() ?>
+    <input type="hidden" name="acao" value="ativo"><input type="hidden" name="valor" value="<?= $c['ativo'] ? '0' : '1' ?>">
+    <button type="submit" class="btn <?= $c['ativo'] ? 'btn--perigo' : 'btn--line' ?>"><?= $c['ativo'] ? 'Desativar cadastro' : 'Reativar cadastro' ?></button>
+  </form>
+</section>
+<?php painel_fim(); exit;
+}
+
+// ---------- Lista ----------
+$busca = mb_substr(trim((string)($_GET['busca'] ?? '')), 0, 80);
+$inativas = isset($_GET['inativas']);
+$lista = clinicas_listar($busca, $inativas ? null : true);
+painel_inicio('Clínicas', $admin); ?>
+<h1>Clínicas</h1>
+<p class="acoes"><a class="btn btn--gold" href="clinicas.php?novo=1">Nova clínica</a> <a class="btn btn--line" href="laboratorios.php">Laboratórios</a></p>
+<form class="filtros" method="get">
+  <label>Busca (nome, CNPJ/CPF, e-mail, telefone)<input name="busca" value="<?= h($busca) ?>" maxlength="80"></label>
+  <label class="check"><input type="checkbox" name="inativas" value="1"<?= $inativas ? ' checked' : '' ?>> Mostrar inativas</label>
+  <button type="submit" class="btn btn--line">Filtrar</button>
+</form>
+<section class="cartao">
+<?php if (!$lista): ?><p class="vazio">Nenhuma clínica cadastrada<?= $busca !== '' ? ' com essa busca' : '' ?>.</p><?php else: ?>
+  <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Nome</th><th>Tipo</th><th>Documento</th><th>WhatsApp</th><th>Cidade</th><th></th></tr></thead><tbody>
+  <?php foreach ($lista as $c): ?>
+    <tr><td><a href="clinicas.php?id=<?= (int)$c['id'] ?>"><?= h($c['nome']) ?></a></td><td><?= h(CLINICA_TIPOS[$c['tipo']] ?? '') ?></td>
+      <td><?= h($c['documento'] ? documento_formatado($c['documento']) : '—') ?></td><td><?= h($c['telefone'] ? telefone_formatado($c['telefone']) : '—') ?></td><td><?= h($c['cidade'] ?: '—') ?></td>
+      <td><?= $c['parceira'] ? '<span class="status status--convite">parceira</span> ' : '' ?><?= !$c['ativo'] ? '<span class="status status--cancelado">inativa</span>' : '' ?></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+</section>
+<?php painel_fim();

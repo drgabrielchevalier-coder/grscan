@@ -1,0 +1,220 @@
+<?php
+/* Atendimentos: lista com filtros, novo (inclusive a partir de orçamento), ficha com implantes, status e linha do tempo. */
+require __DIR__ . '/../app/painel.php';
+require __DIR__ . '/../app/atendimentos.php';
+$admin = exigir_admin();
+$aid = (int)$admin['id'];
+$erros = [];
+$id = isset($_GET['id']) ? (int)$_GET['id'] : null;
+$orcId = isset($_GET['orcamento']) ? (int)$_GET['orcamento'] : null;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_verificar();
+    $acao = $_POST['acao'] ?? '';
+    if ($acao === 'criar') {
+        [$nid, $erros] = atendimento_criar($_POST, $aid);
+        if ($nid) { header('Location: atendimentos.php?id=' . $nid . '&ok=criado', true, 303); exit; }
+    } elseif ($acao === 'converter' && $orcId) {
+        [$nid, $erros, $ja] = atendimento_de_orcamento($orcId, $_POST, $aid);
+        if ($nid) { header('Location: atendimentos.php?id=' . $nid . '&ok=' . ($ja ? 'ja' : 'convertido'), true, 303); exit; }
+    } elseif ($acao === 'editar' && $id) {
+        [$ok, $erros] = atendimento_editar($id, $_POST, $aid);
+        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=salvo', true, 303); exit; }
+    } elseif ($acao === 'status' && $id) {
+        [$ok, $m] = atendimento_mudar_status($id, (string)($_POST['para'] ?? ''), $aid, (string)($_POST['nota'] ?? ''));
+        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=status', true, 303); exit; }
+        $erros = [$m];
+    }
+}
+
+$MSG = ['criado' => 'Atendimento criado.', 'convertido' => 'Orçamento convertido em atendimento.', 'ja' => 'Este orçamento já tinha virado atendimento: abrimos o existente.',
+    'salvo' => 'Atendimento salvo.', 'status' => 'Status atualizado.'];
+$MARCAS = ['Neodent', 'Straumann', 'Nobel Biocare', 'S.I.N.', 'Singular', 'Conexão', 'Implacil De Bortoli', 'Titaniumfix', 'Dentsply Sirona', 'Zimmer Biomet', 'Bionnovation', 'Intraoss', 'Osstem', 'Megagen', 'Kopp', 'Emfils'];
+$CONEXOES = ['HE (hexágono externo)', 'HI (hexágono interno)', 'CM (cone Morse)', 'GM', 'Tri-channel', 'Octógono', 'Mini pilar'];
+
+/* Valor de um campo: o que foi digitado (se houve erro) ou o gravado */
+function valor_campo(array $base, string $k, bool $usarPost) { return $usarPost ? ($_POST[$k] ?? '') : ($base[$k] ?? ''); }
+
+function linha_item(int $i, array $it): string {
+    $c = fn($k) => h($it[$k] ?? '');
+    $outra = isset($it['mesma_marca']) && !(int)$it['mesma_marca'];
+    return '<tr class="item' . ($outra ? ' outra-marca' : '') . '">'
+        . '<td><input name="itens[' . $i . '][dente]" maxlength="10" class="curto" value="' . $c('dente') . '" aria-label="Dente"></td>'
+        . '<td><input name="itens[' . $i . '][marca_implante]" maxlength="60" list="marcas" value="' . $c('marca_implante') . '" aria-label="Marca do implante"></td>'
+        . '<td><input name="itens[' . $i . '][conexao]" maxlength="60" list="conexoes" value="' . $c('conexao') . '" aria-label="Conexão"></td>'
+        . '<td><input name="itens[' . $i . '][plataforma]" maxlength="30" class="medio" value="' . $c('plataforma') . '" aria-label="Plataforma"></td>'
+        . '<td><input name="itens[' . $i . '][scan_body]" maxlength="120" value="' . $c('scan_body') . '" aria-label="Scan body"></td>'
+        . '<td><input name="itens[' . $i . '][tibase]" maxlength="120" value="' . $c('tibase') . '" aria-label="TiBase">'
+        . ($outra ? '<span class="alerta-marca">componente de outra marca: confirmar com a clínica</span>' : '') . '</td></tr>';
+}
+
+/* Formulário completo do atendimento (novo, conversão ou edição) */
+function form_atendimento(string $acao, array $a, array $itens, bool $usarPost, array $marcas, array $conexoes, ?array $previa = null): void {
+    $clinicas = clinicas_listar('', true);
+    $dentistas = db()->query('SELECT d.id, d.nome, d.clinica_id FROM dentistas d JOIN clinicas c ON c.id = d.clinica_id WHERE d.ativo = 1 AND c.ativo = 1 ORDER BY d.nome COLLATE NOCASE')->fetchAll();
+    $labs = laboratorios_listar(true);
+    $v = fn($k) => valor_campo($a, $k, $usarPost);
+    $dh = $v('data_hora'); $dh = $dh ? str_replace(' ', 'T', substr((string)$dh, 0, 16)) : '';
+    $valor = $usarPost ? ($_POST['valor'] ?? '') : (isset($a['valor_centavos']) && $a['valor_centavos'] !== null && $a['valor_centavos'] !== '' ? number_format((int)$a['valor_centavos'] / 100, 2, ',', '.') : '');
+    if ($usarPost) { $itens = array_values(array_filter((array)($_POST['itens'] ?? []), 'is_array')); } ?>
+  <form method="post" class="form form--grade" id="form-atendimento"><?= csrf_campo() ?><input type="hidden" name="acao" value="<?= h($acao) ?>">
+    <?php if ($previa === null): ?>
+    <label>Clínica<select name="clinica_id" required id="sel-clinica"><option value="">Escolha…</option>
+      <?php foreach ($clinicas as $c): ?><option value="<?= (int)$c['id'] ?>"<?= (string)$v('clinica_id') === (string)$c['id'] ? ' selected' : '' ?>><?= h($c['nome']) ?></option><?php endforeach; ?></select></label>
+    <label>Dentista<select name="dentista_id" id="sel-dentista"><option value="">—</option>
+      <?php foreach ($dentistas as $d): ?><option value="<?= (int)$d['id'] ?>" data-clinica="<?= (int)$d['clinica_id'] ?>"<?= (string)$v('dentista_id') === (string)$d['id'] ? ' selected' : '' ?>><?= h($d['nome']) ?></option><?php endforeach; ?></select></label>
+    <?php endif; ?>
+    <label>Data e hora<input type="datetime-local" name="data_hora" required value="<?= h($dh) ?>"></label>
+    <label>Paciente (só iniciais ou primeiro nome)<input name="paciente_ref" required maxlength="30" placeholder="ex.: M.S." value="<?= h($v('paciente_ref')) ?>"></label>
+    <label>Valor (R$)<input name="valor" inputmode="decimal" maxlength="15" placeholder="385,00" value="<?= h($valor) ?>"></label>
+    <label>Laboratório que recebe os arquivos<select name="laboratorio_id"><option value="">—</option>
+      <?php foreach ($labs as $l): ?><option value="<?= (int)$l['id'] ?>"<?= (string)$v('laboratorio_id') === (string)$l['id'] ? ' selected' : '' ?>><?= h($l['nome']) ?></option><?php endforeach; ?></select></label>
+    <label class="largo">Endereço do atendimento (se diferente do cadastro da clínica)<input name="endereco" maxlength="240" value="<?= h($v('endereco')) ?>"></label>
+    <div class="largo">
+      <h3>Implantes e componentes</h3>
+      <div class="tabela-wrap"><table class="tabela tabela--itens"><thead><tr><th>Dente</th><th>Marca do implante</th><th>Conexão</th><th>Plataforma</th><th>Scan body</th><th>TiBase</th></tr></thead>
+        <tbody id="itens"><?php $i = 0; foreach ($itens as $it) echo linha_item($i++, $it); echo linha_item($i, []); ?></tbody></table></div>
+      <button type="button" class="btn btn--line btn--sm" id="mais-implante" data-proximo="<?= $i + 1 ?>">+ implante</button>
+      <p class="dica">Quando o scan body ou o TiBase não é da marca do implante, a ficha mostra um aviso para confirmar com a clínica.</p>
+    </div>
+    <label class="largo">Observações<textarea name="obs" rows="3" maxlength="2000"><?= h($v('obs')) ?></textarea></label>
+    <div class="acoes largo"><button type="submit" class="btn btn--gold"><?= $acao === 'editar' ? 'Salvar' : ($acao === 'converter' ? 'Criar atendimento' : 'Agendar atendimento') ?></button></div>
+    <datalist id="marcas"><?php foreach ($marcas as $m) echo '<option value="' . h($m) . '">'; ?></datalist>
+    <datalist id="conexoes"><?php foreach ($conexoes as $m) echo '<option value="' . h($m) . '">'; ?></datalist>
+  </form>
+<?php }
+
+// ---------- Novo / converter orçamento ----------
+if (isset($_GET['novo']) || $orcId) {
+    $previa = null; $o = null;
+    if ($orcId) {
+        $ja = atendimento_do_orcamento($orcId);
+        if ($ja) { header('Location: atendimentos.php?id=' . (int)$ja['id'] . '&ok=ja', true, 303); exit; }
+        $st = db()->prepare('SELECT * FROM orcamentos WHERE id = ?'); $st->execute([$orcId]); $o = $st->fetch();
+        if (!$o) { http_response_code(404); painel_inicio('Não encontrado', $admin); echo '<h1>Orçamento não encontrado</h1>'; painel_fim(); exit; }
+        $previa = orcamento_previa_conversao($o);
+    }
+    $base = $previa ? ['valor_centavos' => $previa['valor'], 'obs' => $previa['obs'], 'data_hora' => $previa['data_desejada'] ? $previa['data_desejada'] . ' 09:00' : '']
+                    : ['clinica_id' => (int)($_GET['clinica'] ?? 0) ?: ''];
+    painel_inicio($o ? 'Converter ' . $o['numero'] : 'Novo atendimento', $admin); ?>
+<p><a href="<?= $o ? 'orcamentos.php?id=' . (int)$o['id'] : 'atendimentos.php' ?>">← <?= $o ? 'Orçamento ' . h($o['numero']) : 'Atendimentos' ?></a></p>
+<h1><?= $o ? 'Converter o orçamento ' . h($o['numero']) . ' em atendimento' : 'Novo atendimento' ?></h1>
+<?= $erros ? aviso(implode("\n", $erros)) : '' ?>
+<?php if ($previa): ?>
+<section class="cartao">
+  <h2>Clínica e dentista</h2>
+  <dl class="chave">
+    <dt>Clínica</dt><dd><?= $previa['clinica'] ? h($previa['clinica']['nome']) . ' <span class="status status--ok">já cadastrada</span>'
+        : h($previa['nova_clinica']['nome']) . ' <span class="status status--confirmado">nova clínica será criada</span>' ?></dd>
+    <dt>Dentista</dt><dd><?= $previa['dentista'] ? h($previa['dentista']['nome']) . ' <span class="status status--ok">já cadastrado</span>'
+        : h($previa['novo_dentista']['nome'] ?: '—') . ($previa['novo_dentista']['nome'] ? ' <span class="status status--confirmado">será cadastrado</span>' : '') ?></dd>
+    <?php if (!$previa['clinica']): ?><dt>Contato</dt><dd><?= h(telefone_formatado($previa['nova_clinica']['telefone'])) ?> · <?= h($previa['nova_clinica']['email']) ?></dd><?php endif; ?>
+    <?php if ($previa['pendente']): ?><dt>Valor</dt><dd>orçamento com itens sob avaliação: confira o valor abaixo</dd><?php endif; ?>
+  </dl>
+</section>
+<?php endif; ?>
+<section class="cartao"><?php form_atendimento($o ? 'converter' : 'criar', $base, [], (bool)$erros, $MARCAS, $CONEXOES, $previa); ?></section>
+<?php painel_fim(); exit;
+}
+
+// ---------- Ficha ----------
+if ($id) {
+    $a = atendimento_por_id($id);
+    if (!$a) { http_response_code(404); painel_inicio('Não encontrado', $admin); echo '<h1>Atendimento não encontrado</h1><p><a href="atendimentos.php">Voltar</a></p>'; painel_fim(); exit; }
+    $itens = atendimento_itens($id);
+    $eventos = atendimento_eventos($id);
+    $outra = count(array_filter($itens, fn($x) => !(int)$x['mesma_marca']));
+    $orc = null;
+    if ($a['orcamento_id']) { $st = db()->prepare('SELECT id, numero FROM orcamentos WHERE id = ?'); $st->execute([$a['orcamento_id']]); $orc = $st->fetch(); }
+    $erroEditar = $erros && ($_POST['acao'] ?? '') === 'editar';
+    painel_inicio($a['numero'], $admin); ?>
+<p><a href="atendimentos.php">← Atendimentos</a> · <a href="agenda.php?semana=<?= h(substr($a['data_hora'], 0, 10)) ?>">ver na agenda</a></p>
+<h1>Atendimento <?= h($a['numero']) ?> <span class="status status--<?= h($a['status']) ?>"><?= h(ATD_STATUS[$a['status']] ?? $a['status']) ?></span></h1>
+<?= isset($MSG[$_GET['ok'] ?? '']) ? aviso($MSG[$_GET['ok']], 'ok') : '' ?>
+<?= $erros ? aviso(implode("\n", $erros)) : '' ?>
+<?= $outra ? '<p class="aviso aviso--marca" role="status">' . $outra . ' implante(s) com componente de outra marca: confirmar com a clínica antes do escaneamento.</p>' : '' ?>
+<div class="grade2">
+<section class="cartao">
+  <h2>Resumo</h2>
+  <dl class="chave">
+    <dt>Data</dt><dd><?= h(date('d/m/Y \à\s H:i', strtotime($a['data_hora']))) ?></dd>
+    <dt>Clínica</dt><dd><a href="clinicas.php?id=<?= (int)$a['clinica_id'] ?>"><?= h($a['clinica_nome']) ?></a></dd>
+    <dt>Dentista</dt><dd><?= h($a['dentista_nome'] ?: '—') ?></dd>
+    <dt>Paciente</dt><dd><?= h($a['paciente_ref']) ?></dd>
+    <dt>Laboratório</dt><dd><?= h($a['laboratorio_nome'] ?: '—') ?></dd>
+    <dt>Valor</dt><dd><?= brl_painel($a['valor_centavos'] === null ? null : (int)$a['valor_centavos']) ?></dd>
+    <?php if ($a['endereco']): ?><dt>Endereço</dt><dd><?= h($a['endereco']) ?></dd><?php endif; ?>
+    <?php if ($orc): ?><dt>Orçamento</dt><dd><a href="orcamentos.php?id=<?= (int)$orc['id'] ?>"><?= h($orc['numero']) ?></a></dd><?php endif; ?>
+    <?php if ($a['obs']): ?><dt>Observações</dt><dd><?= nl2br(h($a['obs'])) ?></dd><?php endif; ?>
+  </dl>
+  <?php $prox = ATD_TRANSICOES[$a['status']] ?? []; if ($prox): ?>
+  <h3>Próximo passo</h3>
+  <div class="acoes acoes--status">
+    <?php foreach ($prox as $p): ?>
+    <form method="post" class="form-status<?= $p === 'cancelado' ? ' confirmar' : '' ?>"<?= $p === 'cancelado' ? ' data-pergunta="Cancelar este atendimento?"' : '' ?>><?= csrf_campo() ?>
+      <input type="hidden" name="acao" value="status"><input type="hidden" name="para" value="<?= h($p) ?>">
+      <?php if ($p === 'pago'): ?><input name="nota" required maxlength="500" placeholder="Como foi pago (ex.: PIX 12/12)" aria-label="Nota do pagamento"><?php endif; ?>
+      <button type="submit" class="btn <?= $p === 'cancelado' ? 'btn--perigo' : 'btn--gold' ?>" data-status="<?= h($p) ?>"><?= h(ATD_ACAO_ROTULO[$p] ?? $p) ?></button>
+    </form>
+    <?php endforeach; ?>
+  </div><?php endif; ?>
+</section>
+<section class="cartao">
+  <h2>Linha do tempo</h2>
+  <ol class="linha-tempo">
+  <?php foreach ($eventos as $ev): ?>
+    <li><b><?= h($ev['para_status'] === 'remarcado' ? 'Remarcado' : (ATD_STATUS[$ev['para_status']] ?? $ev['para_status'])) ?></b>
+      <span class="dica"><?= h(date('d/m/Y H:i', strtotime($ev['criado_em']))) ?><?= $ev['admin_nome'] ? ' · ' . h($ev['admin_nome']) : '' ?></span>
+      <?= $ev['nota'] !== '' ? '<br><small>' . h($ev['nota']) . '</small>' : '' ?></li>
+  <?php endforeach; ?>
+  </ol>
+</section>
+</div>
+<section class="cartao">
+  <h2>Implantes e componentes</h2>
+  <?php if (!$itens): ?><p class="vazio">Nenhum implante informado.</p><?php else: ?>
+  <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Dente</th><th>Implante</th><th>Conexão</th><th>Plataforma</th><th>Scan body</th><th>TiBase</th></tr></thead><tbody>
+  <?php foreach ($itens as $it): ?>
+    <tr class="<?= (int)$it['mesma_marca'] ? '' : 'outra-marca' ?>"><td><?= h($it['dente'] ?: '—') ?></td><td><?= h($it['marca_implante'] ?: '—') ?></td><td><?= h($it['conexao'] ?: '—') ?></td>
+      <td><?= h($it['plataforma'] ?: '—') ?></td><td><?= h($it['scan_body'] ?: '—') ?></td>
+      <td><?= h($it['tibase'] ?: '—') ?><?= (int)$it['mesma_marca'] ? '' : '<br><span class="alerta-marca">outra marca: confirmar com a clínica</span>' ?></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+</section>
+<details class="cartao" id="editar"<?= $erroEditar ? ' open' : '' ?>>
+  <summary><h2>Editar atendimento</h2></summary>
+  <?php form_atendimento('editar', $a, $itens, $erroEditar, $MARCAS, $CONEXOES); ?>
+</details>
+<?php painel_fim(); exit;
+}
+
+// ---------- Lista ----------
+$re = '/^\d{4}-\d{2}-\d{2}$/';
+$de = preg_match($re, $_GET['de'] ?? '') ? $_GET['de'] : date('Y-m-01');
+$ate = preg_match($re, $_GET['ate'] ?? '') ? $_GET['ate'] : date('Y-m-t', strtotime('+1 month'));
+$status = isset(ATD_STATUS[$_GET['status'] ?? '']) ? $_GET['status'] : '';
+$cli = (int)($_GET['clinica'] ?? 0);
+$lista = agenda_listar($de, $ate, $status, $cli);
+$total = array_sum(array_map(fn($t) => $t['status'] === 'cancelado' ? 0 : (int)$t['valor_centavos'], $lista));
+painel_inicio('Atendimentos', $admin); ?>
+<h1>Atendimentos</h1>
+<p class="acoes"><a class="btn btn--gold" href="atendimentos.php?novo=1">Novo atendimento</a> <a class="btn btn--line" href="agenda.php">Agenda da semana</a></p>
+<form class="filtros" method="get">
+  <label>De<input type="date" name="de" value="<?= h($de) ?>"></label>
+  <label>Até<input type="date" name="ate" value="<?= h($ate) ?>"></label>
+  <label>Status<select name="status"><option value="">Todos</option><?php foreach (ATD_STATUS as $k => $n): ?><option value="<?= $k ?>"<?= $status === $k ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select></label>
+  <label>Clínica<select name="clinica"><option value="0">Todas</option><?php foreach (clinicas_listar('', null) as $c): ?><option value="<?= (int)$c['id'] ?>"<?= $cli === (int)$c['id'] ? ' selected' : '' ?>><?= h($c['nome']) ?></option><?php endforeach; ?></select></label>
+  <button type="submit" class="btn btn--line">Filtrar</button>
+</form>
+<section class="cartao">
+<?php if (!$lista): ?><p class="vazio">Nenhum atendimento no período.</p><?php else: ?>
+  <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Número</th><th>Data</th><th>Clínica</th><th>Paciente</th><th>Implantes</th><th class="num">Valor</th><th>Status</th></tr></thead><tbody>
+  <?php foreach ($lista as $t): ?>
+    <tr><td><a href="atendimentos.php?id=<?= (int)$t['id'] ?>"><?= h($t['numero']) ?></a></td><td><?= h(date('d/m/Y H:i', strtotime($t['data_hora']))) ?></td>
+      <td><?= h($t['clinica_nome']) ?><?= $t['dentista_nome'] ? '<br><small class="dica">' . h($t['dentista_nome']) . '</small>' : '' ?></td><td><?= h($t['paciente_ref']) ?></td>
+      <td><?= (int)$t['n_itens'] ?><?= $t['n_outra_marca'] ? ' <span class="alerta-marca">' . (int)$t['n_outra_marca'] . ' outra marca</span>' : '' ?></td>
+      <td class="num"><?= brl_painel($t['valor_centavos'] === null ? null : (int)$t['valor_centavos']) ?></td>
+      <td><span class="status status--<?= h($t['status']) ?>"><?= h(ATD_STATUS[$t['status']] ?? $t['status']) ?></span></td></tr>
+  <?php endforeach; ?></tbody>
+  <tfoot><tr><th colspan="5"><?= count($lista) ?> atendimento(s) · total sem cancelados</th><th class="num"><?= brl_painel($total) ?></th><th></th></tr></tfoot></table></div><?php endif; ?>
+</section>
+<?php painel_fim();

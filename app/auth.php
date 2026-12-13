@@ -46,7 +46,7 @@ function sessao_iniciar(): void {
 }
 
 function admin_por_id(int $id): ?array {
-    $st = db()->prepare('SELECT id, email, nome, senha_hash, totp_segredo, totp_ativo, totp_ultimo, ativo, criado_em FROM admins WHERE id = ?');
+    $st = db()->prepare('SELECT id, email, nome, senha_hash, totp_segredo, totp_ativo, totp_ultimo, ativo, master, criado_em FROM admins WHERE id = ?');
     $st->execute([$id]);
     return $st->fetch() ?: null;
 }
@@ -66,6 +66,18 @@ function exigir_admin(): array {
     $json = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
     if ($json) { http_response_code(401); header('Content-Type: application/json'); echo '{"ok":false}'; exit; }
     header('Location: entrar.php', true, 302);
+    exit;
+}
+
+/* Páginas só do master: administradores, preços e configurações */
+function exigir_master(): array {
+    $a = exigir_admin();
+    if (!empty($a['master'])) return $a;
+    http_response_code(403);
+    require_once __DIR__ . '/painel.php';
+    painel_inicio('Acesso restrito', $a);
+    echo '<h1>Acesso restrito</h1><p>Esta página é só do login master.</p><p><a href="index.php">Voltar ao início</a></p>';
+    painel_fim();
     exit;
 }
 

@@ -8,7 +8,7 @@ const crypto = require("crypto"), fs = require("fs"), os = require("os"), path =
 const RAIZ = path.join(__dirname, "..");
 const DADOS = path.join(process.argv[2] || os.tmpdir(), "grscan-admin-" + process.pid);
 const PORTA = 8191, BASE = "http://127.0.0.1:" + PORTA;
-const EMAIL = "admin@grscan.test", SENHA = "senha-forte-do-teste-123";
+const EMAIL = "grscan@implantstore.com.br", SENHA = "senha-forte-do-teste-123";
 const results = [];
 const ok = (name, cond, info = "") => { results.push({ name, pass: !!cond }); console.log((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  -> " + String(info).slice(0, 300))); };
 
@@ -23,6 +23,12 @@ function totp(segredo, t = Date.now() / 1000) {
   const h = crypto.createHmac("sha1", base32dec(segredo)).update(cont).digest();
   const o = h[19] & 15, n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return String(n % 1e6).padStart(6, "0");
+}
+
+// Barra lateral: abre o grupo do item (fica recolhido) e clica nele
+async function menu(p, arq) {
+  await p.$eval(`.sidebar a[href="${arq}"]`, (a) => { const d = a.closest("details"); if (d) d.open = true; });
+  await p.click(`.sidebar a[href="${arq}"]`);
 }
 
 // O painel não aceita o mesmo código duas vezes: espera o próximo intervalo de 30 s quando preciso
@@ -48,6 +54,7 @@ async function codigo(seg) {
     let r = await p.goto(BASE + "/admin/instalar.php");
     ok("instalação: cria a chave fora do public_html", fs.existsSync(path.join(DADOS, "grscan-config.php")) && (await p.content()).includes("grscan-config.php"));
     const chave = fs.readFileSync(path.join(DADOS, "grscan-config.php"), "utf8").match(/'chave_instalacao'\s*=>\s*'([^']+)'/)[1];
+    ok("instalação: e-mail master já vem preenchido", (await p.inputValue("[name=email]")) === EMAIL);
     await p.fill("[name=chave]", "chave-errada"); await p.fill("[name=nome]", "Admin Teste"); await p.fill("[name=email]", EMAIL);
     await p.fill("[name=senha]", SENHA); await p.fill("[name=senha2]", SENHA); await p.click("button[type=submit]");
     ok("instalação: chave errada é recusada", (await p.textContent(".aviso--erro")).includes("Chave"), await p.content());
@@ -97,7 +104,7 @@ async function codigo(seg) {
 
     // ---------- Preços (Tarefa 6) ----------
     const precoPublico = async (id) => (await (await p.request.get(BASE + "/precos-publicos.php")).json()).procedimentos.find((x) => x.id === id);
-    await p.click("nav >> text=Preços"); await p.waitForURL(/precos\.php/);
+    await menu(p, "precos.php"); await p.waitForURL(/precos\.php/);
     await p.fill('[name="proc[orto][preco]"]', "185,00");
     await p.fill('[name="nota"]', "Reajuste de teste");
     await p.click("button[type=submit] >> text=Salvar");
@@ -107,10 +114,10 @@ async function codigo(seg) {
     await pub.goto(BASE + "/#orcamento"); await pub.waitForSelector("#qt-conteudo:not([hidden])");
     await pub.selectOption("#qt-regiao", "barra"); await pub.selectOption(".qt-paciente [data-campo=procedimento]", "orto");
     ok("preços: orçamento público mostra R$ 185,00", (await pub.textContent("#qt-total")).includes("R$ 185,00"), await pub.textContent("#qt-total"));
-    await p.click("nav >> text=Histórico"); await p.waitForURL(/historico\.php/);
+    await menu(p, "historico.php"); await p.waitForURL(/historico\.php/);
     const hist = await p.textContent("main");
     ok("histórico: mostra a mudança, a nota e o administrador", hist.includes("Ortodontia / alinhadores · preço: R$ 180,00 → R$ 185,00") && hist.includes("Reajuste de teste") && hist.includes("Admin Teste"), hist.slice(0, 400));
-    await p.click("nav >> text=Preços");
+    await menu(p, "precos.php");
     await p.fill('[name="proc[orto][preco]"]', "-5");
     await p.click("button[type=submit] >> text=Salvar");
     ok("preços: valor negativo é recusado", (await p.isVisible(".aviso--erro")) && (await precoPublico("orto")).preco === 18500);
@@ -218,6 +225,11 @@ async function codigo(seg) {
     await p.fill("[name=codigo]", await codigo(seg2)); await p.click("button[type=submit]");
     await p.waitForURL(/admin\/(index\.php)?$/);
     ok("administradores: novo administrador ativa o próprio autenticador no 1º acesso", (await p.textContent(".quem")).includes("Segundo Admin"));
+    ok("master: administrador comum não vê Preços nem Administradores no menu", (await p.locator('.sidebar a[href="precos.php"], .sidebar a[href="administradores.php"]').count()) === 0);
+    r = await p.goto(BASE + "/admin/precos.php");
+    ok("master: administrador comum recebe 403 em Preços", r.status() === 403);
+    r = await p.goto(BASE + "/admin/administradores.php");
+    ok("master: administrador comum recebe 403 em Administradores", r.status() === 403);
     await p.click("button.sair"); await p.waitForURL(/entrar\.php/);
     await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA); await p.click("button[type=submit]");
     await p.waitForSelector("[name=codigo]");
@@ -227,6 +239,7 @@ async function codigo(seg) {
     p.once("dialog", (d) => d.accept());
     await p.click(`tr:has-text("${EMAIL2}") button >> text=Desativar`);
     ok("administradores: desativar", (await p.textContent(`tr:has-text("${EMAIL2}")`)).includes("inativo"));
+    ok("master: selo master no cabeçalho e na lista", (await p.textContent(".profile")).includes("master") && (await p.textContent(`tr:has-text("${EMAIL}")`)).includes("master"));
     ok("administradores: não há botão para desativar a si mesmo", (await p.locator(`tr:has-text("${EMAIL}") button >> text=Desativar`).count()) === 0);
     const ctx2 = await b.newContext(); const p2 = await ctx2.newPage();
     await p2.goto(BASE + "/admin/entrar.php");

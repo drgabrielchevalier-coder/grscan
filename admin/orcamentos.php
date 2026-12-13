@@ -2,6 +2,7 @@
 /* Orçamentos recebidos pelo site: lista com filtros e detalhe (somente leitura na Etapa A). */
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/orcamentos.php';
+require __DIR__ . '/../app/atendimentos.php';
 $admin = exigir_admin();
 
 if (isset($_GET['id'])) {
@@ -14,7 +15,10 @@ if (isset($_GET['id'])) {
     auditar((int)$admin['id'], 'orcamento_visto', ['numero' => $o['numero']]);
     painel_inicio($o['numero'], $admin); ?>
 <p><a href="orcamentos.php">← Orçamentos</a></p>
-<h1>Orçamento <?= h($o['numero']) ?> <span class="status"><?= h($o['status']) ?></span><?= ($d['origem'] ?? '') === 'convite' ? ' <span class="status status--convite">convite</span>' : '' ?></h1>
+<h1>Orçamento <?= h($o['numero']) ?> <span class="status status--<?= h($o['status']) ?>"><?= h($o['status']) ?></span><?= ($d['origem'] ?? '') === 'convite' ? ' <span class="status status--convite">convite</span>' : '' ?></h1>
+<?php $atd = atendimento_do_orcamento((int)$o['id']); ?>
+<p class="acoes"><?php if ($atd): ?><a class="btn btn--line" href="atendimentos.php?id=<?= (int)$atd['id'] ?>">Atendimento <?= h($atd['numero']) ?></a>
+  <?php else: ?><a class="btn btn--gold" href="atendimentos.php?orcamento=<?= (int)$o['id'] ?>">Converter em atendimento</a><?php endif; ?></p>
 <p class="dica">Recebido em <?= h(date('d/m/Y H:i', strtotime($o['criado_em']))) ?> · tabela de preços: versão <?= (int)$o['precos_versao_id'] ?> (<a href="historico.php">histórico</a>)</p>
 <div class="grade2">
 <section class="cartao">
@@ -83,7 +87,7 @@ painel_inicio('Orçamentos', $admin); ?>
       <td><?= h(date('d/m/Y H:i', strtotime($o['criado_em']))) ?></td>
       <td><?= h($d['clinica'] ?: '—') ?></td><td><?= h($d['nome']) ?></td>
       <td class="num"><?= $o['pendente'] ? brl_painel((int)$o['subtotal_centavos']) . ' <small>+ a confirmar</small>' : brl_painel((int)$o['total_centavos']) ?></td>
-      <td><span class="status"><?= h($o['status']) ?></span><?= ($d['origem'] ?? '') === 'convite' ? ' <span class="status status--convite">convite</span>' : '' ?></td></tr>
+      <td><span class="status status--<?= h($o['status']) ?>"><?= h($o['status']) ?></span><?= ($d['origem'] ?? '') === 'convite' ? ' <span class="status status--convite">convite</span>' : '' ?></td></tr>
   <?php endforeach; ?>
   </tbody></table></div>
   <?php if (count($lista) === 200): ?><p class="dica">Mostrando os 200 mais recentes. Use os filtros para refinar.</p><?php endif; ?>

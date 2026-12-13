@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($e = senha_valida($senha)) $erro = $e;
     elseif ($senha !== (string)($_POST['senha2'] ?? '')) $erro = 'As senhas não conferem.';
     else {
-        db()->prepare('INSERT INTO admins (email, nome, senha_hash, totp_segredo, totp_ativo, ativo, criado_em) VALUES (?, ?, ?, ?, 0, 1, ?)')
+        db()->prepare('INSERT INTO admins (email, nome, senha_hash, totp_segredo, totp_ativo, ativo, master, criado_em) VALUES (?, ?, ?, ?, 0, 1, 1, ?)')
             ->execute([$email, $nome, senha_gerar_hash($senha), totp_novo_segredo(), agora()]);
         $id = (int)db()->lastInsertId();
         auditar($id, 'instalacao', ['email' => $email]);
@@ -55,7 +55,7 @@ painel_inicio('Primeiro acesso');
     <?= csrf_campo() ?>
     <label>Chave de instalação<input name="chave" required autocomplete="off"></label>
     <label>Seu nome<input name="nome" required maxlength="80" autocomplete="name" value="<?= h($_POST['nome'] ?? '') ?>"></label>
-    <label>E-mail<input name="email" type="email" required autocomplete="username" value="<?= h($_POST['email'] ?? '') ?>"></label>
+    <label>E-mail<input name="email" type="email" required autocomplete="username" value="<?= h($_POST['email'] ?? GRSCAN_MASTER_EMAIL) ?>"></label>
     <label>Senha (12 caracteres ou mais)<input name="senha" type="password" required minlength="12" autocomplete="new-password"></label>
     <label>Repita a senha<input name="senha2" type="password" required minlength="12" autocomplete="new-password"></label>
     <button type="submit" class="btn btn--gold">Criar administrador</button>

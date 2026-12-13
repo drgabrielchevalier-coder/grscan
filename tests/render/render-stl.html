@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
+<script type="module">
+import * as THREE from "three";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+const q = new URLSearchParams(location.search);
+const W = +q.get("w") || 2400, H = +q.get("h") || 1600;
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setPixelRatio(1); r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = +(q.get("exp") || 1.0);
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3530, 0.55));
+const key = new THREE.DirectionalLight(0xfff6ea, 1.7); scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.5); scene.add(fill);
+const mat = new THREE.MeshPhysicalMaterial({ color: 0xefe8dc, roughness: 0.38, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+const loader = new STLLoader(); const grupo = new THREE.Group();
+for (const f of (q.get("m") || "sup,inf").split(",")) { let g = await loader.loadAsync(f + ".stl"); g.deleteAttribute("normal");
+  const corte = +(q.get("corte") || 0);
+  if (corte) { // remove só a base e as paredes extrudadas do modelo: triângulos com aresta maior que "corte" mm
+    const p = g.attributes.position.array, keep = [];
+    const L = (i, j) => Math.hypot(p[i]-p[j], p[i+1]-p[j+1], p[i+2]-p[j+2]);
+    for (let t = 0; t < p.length; t += 9) { if (Math.max(L(t, t+3), L(t+3, t+6), L(t, t+6)) < corte) for (let k = 0; k < 9; k++) keep.push(p[t+k]); }
+    g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3));
+  } g = mergeVertices(g, 1e-4);
+  if (corte) { // mantém só as partes grandes (escaneamento); descarta sobras soltas das paredes
+    const idx = g.index.array, nv = g.attributes.position.count, pai = new Int32Array(nv).map((_, i) => i);
+    const raiz = (x) => { while (pai[x] !== x) { pai[x] = pai[pai[x]]; x = pai[x]; } return x; };
+    for (let t = 0; t < idx.length; t += 3) { const a = raiz(idx[t]), b2 = raiz(idx[t+1]), c2 = raiz(idx[t+2]); pai[b2] = a; pai[raiz(c2)] = a; }
+    const cont = new Map(); for (let t = 0; t < idx.length; t += 3) { const r0 = raiz(idx[t]); cont.set(r0, (cont.get(r0) || 0) + 1); }
+    const total = idx.length / 3, novo = [];
+    for (let t = 0; t < idx.length; t += 3) if (cont.get(raiz(idx[t])) > total * 0.03) novo.push(idx[t], idx[t+1], idx[t+2]);
+    g.setIndex(novo);
+  }
+  g.computeVertexNormals(); grupo.add(new THREE.Mesh(g, mat)); }
+scene.add(grupo);
+const fx = +(q.get("faixa") || 0);
+if (fx) { // recorta só sobras de parede acima/abaixo da faixa (mm) em torno do plano oclusal
+  const bb = new THREE.Box3().setFromObject(grupo), zc = +(q.get("zc") || (bb.min.z + bb.max.z) / 2);
+  r.localClippingEnabled = true;
+  mat.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 0, -1), zc + fx), new THREE.Plane(new THREE.Vector3(0, 0, 1), -(zc - fx))];
+  mat.side = THREE.DoubleSide;
+}
+const box = new THREE.Box3().setFromObject(grupo), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+window.info = { size: sz.toArray().map(v => +v.toFixed(1)), center: c.toArray().map(v => +v.toFixed(1)) };
+// câmera: direção (dx,dy,dz) e "up" vindos da URL
+const d = new THREE.Vector3(...(q.get("d") || "0,0,1").split(",").map(Number)).normalize();
+const up = new THREE.Vector3(...(q.get("up") || "0,1,0").split(",").map(Number));
+const s = sz.length(), dist = +(q.get("dist") || 1.5);
+const cam = new THREE.PerspectiveCamera(26, W / H, s / 100, s * 10);
+cam.up.copy(up); cam.position.copy(c).addScaledVector(d, s * dist); cam.lookAt(c);
+key.position.copy(cam.position).add(up.clone().multiplyScalar(s)).add(new THREE.Vector3().crossVectors(d, up).multiplyScalar(s * .6));
+fill.position.copy(c).addScaledVector(d, -s).add(up.clone().multiplyScalar(-s * .3));
+r.render(scene, cam); window.pronto = true;
+</script></body></html>

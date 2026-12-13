@@ -1,5 +1,21 @@
 # Registro de alterações — GR Scan
 
+## 2.5 — 13/12/2026 — Gestão: clínicas, agenda, atendimentos e área restrita
+- Site: botão **Entrar** (cadeado) no cabeçalho, "Área restrita" no rodapé e no menu do celular, e a página
+  `/entrar/` com as opções "Equipe GR Scan" (login do painel) e "Clínicas parceiras" (portal em breve).
+- Painel com **barra lateral** no estilo do Prótea (preto e dourado): Operação, Comercial, Integrações e Sistema;
+  itens das próximas etapas aparecem como "em breve".
+- **Login master** `grscan@implantstore.com.br`: só ele acessa Administradores e Tabela de preços e não pode ser
+  desativado. Num banco sem esse e-mail, o administrador ativo mais antigo vira master.
+- **Clínicas, dentistas e laboratórios**: CNPJ/CPF conferidos, nota fiscal no documento cadastrado, dia de vencimento
+  (padrão 10), parceira e autorização de mensagens no WhatsApp com data.
+- **Atendimentos e agenda da semana**: número ATD-AAAA-00001, status agendado → confirmado → realizado → arquivos
+  enviados → faturado → pago (ou cancelado), linha do tempo, remarcação, e implantes com marca, conexão, scan body e
+  TiBase, com aviso quando o componente é de outra marca. Paciente só com iniciais ou primeiro nome (LGPD).
+- **Orçamento → atendimento**: o orçamento do site vira atendimento em um clique (acha ou cria a clínica e o dentista),
+  uma única vez; o orçamento fica "convertido".
+- Início do painel com o cartão "Hoje e amanhã". O banco é atualizado sozinho no primeiro acesso, sem apagar nada.
+
 ## 2.4 — 21/11/2026 — WhatsApp, e-mail e CNPJ
 - WhatsApp (21) 99211-4630 e e-mail grscan@implantstore.com.br configurados: os botões de contato, o ícone
   flutuante e o rodapé abrem a conversa e o e-mail; "Enviar pelo WhatsApp" do orçamento vai direto para a GR Scan.

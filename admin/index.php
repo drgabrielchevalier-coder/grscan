@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/precos.php';
+require __DIR__ . '/../app/atendimentos.php';
 $admin = exigir_admin();
 
 $hoje = date('Y-m-d');
@@ -10,6 +11,7 @@ $novos = (int)$q("SELECT COUNT(*) FROM orcamentos WHERE status = 'solicitado'");
 $noMes = (int)$q('SELECT COUNT(*) FROM orcamentos WHERE criado_em >= ?', [$mes]);
 $valorMes = (int)$q('SELECT COALESCE(SUM(subtotal_centavos), 0) FROM orcamentos WHERE criado_em >= ?', [$mes]);
 $versao = precos_versao_vigente();
+$proximos = agenda_listar($hoje, date('Y-m-d', strtotime('+1 day')));
 $ultimos = db()->query('SELECT id, numero, criado_em, dados_json, total_centavos, subtotal_centavos, pendente, status FROM orcamentos ORDER BY id DESC LIMIT 5')->fetchAll();
 
 painel_inicio('Início', $admin);
@@ -21,6 +23,17 @@ painel_inicio('Início', $admin);
   <div class="kpi"><span>Valor orçado no mês (comercial)</span><b><?= brl_painel($valorMes) ?></b></div>
   <div class="kpi"><span>Tabela de preços vigente</span><b>versão <?= $versao ?></b></div>
 </div>
+<section class="cartao" id="hoje-amanha">
+  <h2>Hoje e amanhã</h2>
+  <?php if (!$proximos): ?><p class="vazio">Nenhum atendimento hoje nem amanhã. <a href="agenda.php">Ver agenda</a></p><?php else: ?>
+  <ul class="lista-dia">
+  <?php foreach ($proximos as $t): ?>
+    <li><a class="evento evento--<?= h($t['status']) ?>" href="atendimentos.php?id=<?= (int)$t['id'] ?>">
+      <b><?= substr($t['data_hora'], 0, 10) === $hoje ? 'Hoje' : 'Amanhã' ?> <?= h(substr($t['data_hora'], 11, 5)) ?> · <?= h($t['clinica_nome']) ?></b>
+      <small><?= h($t['paciente_ref']) ?> · <?= (int)$t['n_itens'] ?> implante(s)<?= $t['n_outra_marca'] ? ' · componente de outra marca' : '' ?> · <?= h(ATD_STATUS[$t['status']] ?? $t['status']) ?></small></a></li>
+  <?php endforeach; ?>
+  </ul><?php endif; ?>
+</section>
 <section class="cartao">
   <h2>Últimos orçamentos</h2>
   <?php if (!$ultimos): ?><p class="vazio">Nenhum orçamento recebido ainda.</p><?php else: ?>
