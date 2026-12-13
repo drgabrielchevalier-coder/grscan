@@ -107,3 +107,4 @@ details[open].cartao > summary { margin-bottom: 8px; }
 .semana-vazia { display: none; }
 @media (max-width: 900px) { .semana-vazia { display: block; } }
 @media (max-width: 640px) { .topo .nav { flex-basis: 100%; order: 3; } .topo .sair-form { margin-left: auto; } .nav a { padding: 6px 10px; } }
+.status--convertido { border-color: var(--ok); color: #d6f3dc; }
