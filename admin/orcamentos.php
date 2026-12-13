@@ -2,13 +2,14 @@
 /* Orçamentos recebidos pelo site: lista com filtros e detalhe (somente leitura na Etapa A). */
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/orcamentos.php';
-require __DIR__ . '/../app/atendimentos.php';
+require __DIR__ . '/../app/lixeira.php';
 $admin = exigir_admin();
 
 if (isset($_GET['id'])) {
     $st = db()->prepare('SELECT * FROM orcamentos WHERE id = ?');
     $st->execute([(int)$_GET['id']]);
     $o = $st->fetch();
+    if ($o) lixeira_bloquear_ficha('orcamento', (int)$o['id'], $admin, 'orcamentos.php');
     if (!$o) { http_response_code(404); painel_inicio('Não encontrado', $admin); echo '<h1>Orçamento não encontrado</h1><p><a href="orcamentos.php">Voltar à lista</a></p>'; painel_fim(); exit; }
     $d = json_decode($o['dados_json'], true);
     $c = json_decode($o['calculo_json'], true);
@@ -18,7 +19,8 @@ if (isset($_GET['id'])) {
 <h1>Orçamento <?= h($o['numero']) ?> <span class="status status--<?= h($o['status']) ?>"><?= h($o['status']) ?></span><?= ($d['origem'] ?? '') === 'convite' ? ' <span class="status status--convite">convite</span>' : '' ?></h1>
 <?php $atd = atendimento_do_orcamento((int)$o['id']); ?>
 <p class="acoes"><?php if ($atd): ?><a class="btn btn--line" href="atendimentos.php?id=<?= (int)$atd['id'] ?>">Atendimento <?= h($atd['numero']) ?></a>
-  <?php else: ?><a class="btn btn--gold" href="atendimentos.php?orcamento=<?= (int)$o['id'] ?>">Converter em atendimento</a><?php endif; ?></p>
+  <?php else: ?><a class="btn btn--gold" href="atendimentos.php?orcamento=<?= (int)$o['id'] ?>">Converter em atendimento</a><?php endif; ?>
+  <?= botao_excluir('orcamento', (int)$o['id'], 'btn btn--line btn--excluir', 'Excluir orçamento') ?></p>
 <p class="dica">Recebido em <?= h(date('d/m/Y H:i', strtotime($o['criado_em']))) ?> · tabela de preços: versão <?= (int)$o['precos_versao_id'] ?> (<a href="historico.php">histórico</a>)</p>
 <div class="grade2">
 <section class="cartao">
@@ -58,7 +60,7 @@ $de = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['de'] ?? '') ? $_GET['de'] : '';
 $ate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['ate'] ?? '') ? $_GET['ate'] : '';
 $busca = mb_substr(trim((string)($_GET['busca'] ?? '')), 0, 80);
 $origem = ($_GET['origem'] ?? '') === 'convite' ? 'convite' : '';
-$where = []; $par = [];
+$where = ['excluido_em IS NULL']; $par = [];
 if ($de) { $where[] = 'criado_em >= ?'; $par[] = "$de 00:00:00"; }
 if ($ate) { $where[] = 'criado_em <= ?'; $par[] = "$ate 23:59:59"; }
 if ($origem === 'convite') { $where[] = "json_extract(dados_json, '$.origem') = 'convite'"; }

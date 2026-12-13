@@ -34,7 +34,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($titulo) . ' · Painel GR Scan</title>'
        . '<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">'
-       . '<link rel="stylesheet" href="painel.css?v=8">'
+       . '<link rel="stylesheet" href="painel.css?v=9">'
        . '</head><body' . ($admin ? ' class="com-menu"' : '') . '>';
     if (!$admin) {
         // Login e instalação: sem menu
@@ -63,7 +63,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
             $link('orcamentos.php', 'Orçamentos', '') . ($master ? $link('precos.php', 'Tabela de preços', '') : '') . $link('historico.php', 'Histórico de preços', '')
             . $breve('Cobranças e NF (Asaas)', 'B3') . $breve('Financeiro', 'B5'))
         . $grupo('Integrações', 'integracoes', [], $breve('WhatsApp', 'B2') . $breve('Portal das clínicas', 'B4') . $breve('Estoque de componentes', 'B5'))
-        . ($master ? $grupo('Sistema', 'sistema', ['administradores.php'], $link('administradores.php', 'Administradores', '')) : '');
+        . $grupo('Sistema', 'sistema', ['administradores.php', 'lixeira.php'], ($master ? $link('administradores.php', 'Administradores', '') : '') . $link('lixeira.php', 'Lixeira', ''));
     $partes = preg_split('/\s+/', trim($admin['nome'])) ?: ['?'];
     $iniciais = mb_strtoupper(mb_substr($partes[0], 0, 1) . (count($partes) > 1 ? mb_substr(end($partes), 0, 1) : ''));
     $DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -83,12 +83,14 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
        . '<span>Painel</span><span class="sep">/</span><strong>' . h($titulo) . '</strong></div>'
        . '<div class="topbar-right"><span class="hoje">' . $DIAS[(int)date('w')] . ', ' . date('d/m/Y') . '</span><span class="top-avatar" title="' . h($admin['nome']) . '">' . h($iniciais) . '</span></div></header>'
        . '<main class="conteudo" id="main">';
+    if (isset($_GET['excluido'])) { require_once __DIR__ . '/lixeira.php'; echo lixeira_aviso_desfazer((int)$_GET['excluido']); }
+    if (isset($_GET['restaurado'])) echo aviso('Restaurado da lixeira.', 'ok');
 }
 
 function painel_fim(): void {
     echo '</main>';
     if (!empty($GLOBALS['__com_menu'])) echo '<footer class="rodape">GR Scan <span>•</span> escaneamento intraoral iTero</footer></div>';
-    echo '<script src="painel.js?v=5"></script></body></html>';
+    echo '<script src="painel.js?v=6"></script></body></html>';
 }
 
 function aviso(string $txt, string $tipo = 'erro'): string {

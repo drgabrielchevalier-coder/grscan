@@ -30,7 +30,10 @@ function lixeira_exclusao_do_item(string $tipo, int $id): ?array {
 }
 
 function lixeira_descricao(string $tipo, array $it): string {
-    return LIXEIRA_TIPOS[$tipo]['nome'] . ' ' . ($tipo === 'orcamento' || $tipo === 'atendimento' ? $it['numero'] : $it['nome']);
+    $nome = $tipo === 'orcamento' || $tipo === 'atendimento' ? $it['numero'] : $it['nome'];
+    $rot = LIXEIRA_TIPOS[$tipo]['nome'];
+    // "Clínica Sorriso" já diz o tipo: não repete ("Clínica Clínica Sorriso")
+    return mb_stripos($nome, mb_substr($rot, 0, 4)) === 0 ? $nome : $rot . ' ' . $nome;
 }
 
 function plural(int $n, string $um, string $varios): string { return $n . ' ' . ($n === 1 ? $um : $varios); }
@@ -175,4 +178,43 @@ function lixeira_listar(): array {
     $l = db()->query('SELECT e.*, a.nome AS admin_nome FROM exclusoes e LEFT JOIN admins a ON a.id = e.admin_id ORDER BY e.id DESC')->fetchAll();
     foreach ($l as &$e) $e['dias_restantes'] = max(0, LIXEIRA_DIAS - (int)floor((time() - strtotime($e['criado_em'])) / 86400));
     return $l;
+}
+
+/* ---------- Telas ---------- */
+
+/* Botão "Excluir" que manda para a lixeira, com a pergunta do que vai junto */
+function botao_excluir(string $tipo, int $id, string $classe = 'btn btn--perigo', string $rotulo = 'Excluir'): string {
+    $pre = lixeira_previa($tipo, $id);
+    if (!$pre) return '';
+    $pergunta = 'Excluir ' . $pre['descricao'] . '?' . ($pre['junto'] !== '' ? ' ' . $pre['junto'] : '') . ' Fica na lixeira por ' . LIXEIRA_DIAS . ' dias e pode ser restaurado.';
+    return '<form method="post" action="lixeira.php" class="confirmar form-excluir" data-pergunta="' . h($pergunta) . '">' . csrf_campo()
+        . '<input type="hidden" name="acao" value="excluir"><input type="hidden" name="tipo" value="' . h($tipo) . '"><input type="hidden" name="id" value="' . $id . '">'
+        . '<button type="submit" class="' . h($classe) . '" data-excluir="' . h($tipo) . '">' . h($rotulo) . '</button></form>';
+}
+
+/* Aviso "Enviado para a lixeira" com o botão Desfazer (mostrado depois de excluir) */
+function lixeira_aviso_desfazer(int $exclusaoId): string {
+    $ex = lixeira_exclusao($exclusaoId);
+    if (!$ex) return '';
+    return '<div class="aviso aviso--ok aviso--lixeira" role="status"><span>' . h($ex['descricao']) . ' foi para a lixeira.'
+        . ($ex['detalhe'] !== '' ? ' ' . h(str_replace('Vão junto', 'Foram junto', $ex['detalhe'])) : '') . '</span>'
+        . '<form method="post" action="lixeira.php">' . csrf_campo() . '<input type="hidden" name="acao" value="restaurar"><input type="hidden" name="exclusao" value="' . (int)$ex['id'] . '">'
+        . '<button type="submit" class="btn btn--line btn--sm" id="desfazer">Desfazer</button></form></div>';
+}
+
+/* Se o item está na lixeira, mostra a página "Este item está na lixeira" e encerra */
+function lixeira_bloquear_ficha(string $tipo, int $id, array $admin, string $voltar): void {
+    $ex = lixeira_exclusao_do_item($tipo, $id);
+    if (!$ex) return;
+    $it = lixeira_item($tipo, $id);
+    painel_inicio('Na lixeira', $admin); ?>
+<p><a href="<?= h($voltar) ?>">← Voltar</a></p>
+<h1><?= h(lixeira_descricao($tipo, $it)) ?> <span class="status status--cancelado">na lixeira</span></h1>
+<section class="cartao" id="na-lixeira">
+  <p>Este item está na lixeira desde <?= h(date('d/m/Y H:i', strtotime($it['excluido_em']))) ?><?= $ex['tipo'] !== $tipo || (int)$ex['item_id'] !== $id ? ' (saiu junto com ' . h($ex['descricao']) . ')' : '' ?>
+    e será apagado de vez em <?= max(0, LIXEIRA_DIAS - (int)floor((time() - strtotime($ex['criado_em'])) / 86400)) ?> dia(s).</p>
+  <div class="acoes"><form method="post" action="lixeira.php"><?= csrf_campo() ?><input type="hidden" name="acao" value="restaurar"><input type="hidden" name="exclusao" value="<?= (int)$ex['id'] ?>">
+    <button type="submit" class="btn btn--gold">Restaurar <?= h($ex['descricao']) ?></button></form> <a class="btn btn--line" href="lixeira.php">Abrir a lixeira</a></div>
+</section>
+<?php painel_fim(); exit;
 }

@@ -1,7 +1,7 @@
 <?php
 /* Laboratórios que recebem os arquivos do escaneamento */
 require __DIR__ . '/../app/painel.php';
-require __DIR__ . '/../app/clinicas.php';
+require __DIR__ . '/../app/lixeira.php';
 $admin = exigir_admin();
 $erros = [];
 $id = isset($_GET['id']) ? (int)$_GET['id'] : null;
@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     [$sid, $erros] = laboratorio_salvar($_POST, $id, (int)$admin['id']);
     if ($sid) { header('Location: laboratorios.php?ok=1', true, 303); exit; }
 }
+if ($id && laboratorio_por_id($id)) lixeira_bloquear_ficha('laboratorio', $id, $admin, 'laboratorios.php');
 $lab = $id ? laboratorio_por_id($id) : null;
 $v = fn($k) => h($erros ? ($_POST[$k] ?? '') : ($lab[$k] ?? ''));
 $lista = laboratorios_listar(null);
@@ -31,7 +32,8 @@ painel_inicio('Laboratórios', $admin); ?>
     <tr><td><a href="laboratorios.php?id=<?= (int)$l['id'] ?>"><?= h($l['nome']) ?></a></td><td><?= h($l['telefone'] ? telefone_formatado($l['telefone']) : '—') ?></td><td><?= h($l['email'] ?: '—') ?></td>
       <td><span class="status"><?= $l['ativo'] ? 'ativo' : 'inativo' ?></span></td>
       <td><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="ativo"><input type="hidden" name="lab_id" value="<?= (int)$l['id'] ?>"><input type="hidden" name="valor" value="<?= $l['ativo'] ? '0' : '1' ?>">
-        <button type="submit" class="btn btn--line btn--sm"><?= $l['ativo'] ? 'Desativar' : 'Reativar' ?></button></form></td></tr>
+        <button type="submit" class="btn btn--line btn--sm"><?= $l['ativo'] ? 'Desativar' : 'Reativar' ?></button></form>
+        <?= botao_excluir('laboratorio', (int)$l['id'], 'btn btn--line btn--sm btn--excluir') ?></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
 <section class="cartao">

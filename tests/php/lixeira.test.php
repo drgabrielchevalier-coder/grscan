@@ -18,7 +18,7 @@ atendimento_mudar_status($a1, 'confirmado', 1); atendimento_mudar_status($a1, 'r
 
 // Prévia
 $pre = lixeira_previa('clinica', (int)$cid);
-afirmar($pre['descricao'] === 'Clínica Clínica Alfa' && $pre['junto'] === 'Vão junto: 2 dentistas, 2 atendimentos, 1 arquivo.', 'prévia: clínica mostra o que vai junto', $pre);
+afirmar($pre['descricao'] === 'Clínica Alfa' && lixeira_previa('laboratorio', (int)$lab)['descricao'] === 'Laboratório Lab Prótese' && $pre['junto'] === 'Vão junto: 2 dentistas, 2 atendimentos, 1 arquivo.', 'prévia: clínica mostra o que vai junto', $pre);
 afirmar(strpos(lixeira_previa('atendimento', $a1)['junto'], '1 link ativo') !== false, 'prévia: atendimento avisa do link ativo');
 
 // Atendimento sozinho
