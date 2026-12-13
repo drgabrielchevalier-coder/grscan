@@ -91,6 +91,95 @@ function db_migrar(PDO $pdo): void {
     // Colunas acrescentadas depois da primeira versão
     $cols = array_column($pdo->query('PRAGMA table_info(admins)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('totp_ultimo', $cols, true)) $pdo->exec('ALTER TABLE admins ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0');
+    db_migrar_gestao($pdo);
+}
+
+/* Gestão (etapa B1): clínicas, dentistas, laboratórios, atendimentos e componentes por implante */
+function db_migrar_gestao(PDO $pdo): void {
+    $pdo->exec("
+    CREATE TABLE IF NOT EXISTS clinicas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        tipo TEXT NOT NULL DEFAULT 'clinica',
+        documento TEXT NOT NULL DEFAULT '',
+        razao_social TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        telefone TEXT NOT NULL DEFAULT '',
+        endereco TEXT NOT NULL DEFAULT '',
+        cidade TEXT NOT NULL DEFAULT '',
+        regiao TEXT NOT NULL DEFAULT '',
+        parceira INTEGER NOT NULL DEFAULT 0,
+        dia_vencimento INTEGER NOT NULL DEFAULT 10,
+        nf_tomador TEXT NOT NULL DEFAULT '',
+        whatsapp_consentimento TEXT,
+        obs TEXT NOT NULL DEFAULT '',
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS clinicas_documento ON clinicas(documento);
+    CREATE TABLE IF NOT EXISTS dentistas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        clinica_id INTEGER NOT NULL REFERENCES clinicas(id),
+        nome TEXT NOT NULL,
+        cro TEXT NOT NULL DEFAULT '',
+        telefone TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        ativo INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX IF NOT EXISTS dentistas_clinica ON dentistas(clinica_id);
+    CREATE TABLE IF NOT EXISTS laboratorios (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        telefone TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        obs TEXT NOT NULL DEFAULT '',
+        ativo INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS atendimentos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        numero TEXT NOT NULL UNIQUE,
+        clinica_id INTEGER NOT NULL REFERENCES clinicas(id),
+        dentista_id INTEGER REFERENCES dentistas(id),
+        laboratorio_id INTEGER REFERENCES laboratorios(id),
+        orcamento_id INTEGER REFERENCES orcamentos(id),
+        paciente_ref TEXT NOT NULL DEFAULT '',
+        data_hora TEXT NOT NULL,
+        endereco TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'agendado',
+        valor_centavos INTEGER,
+        obs TEXT NOT NULL DEFAULT '',
+        criado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS atendimentos_orcamento ON atendimentos(orcamento_id) WHERE orcamento_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS atendimentos_data ON atendimentos(data_hora);
+    CREATE INDEX IF NOT EXISTS atendimentos_clinica ON atendimentos(clinica_id);
+    CREATE INDEX IF NOT EXISTS atendimentos_status ON atendimentos(status);
+    CREATE TABLE IF NOT EXISTS atendimento_itens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        atendimento_id INTEGER NOT NULL REFERENCES atendimentos(id) ON DELETE CASCADE,
+        dente TEXT NOT NULL DEFAULT '',
+        marca_implante TEXT NOT NULL DEFAULT '',
+        conexao TEXT NOT NULL DEFAULT '',
+        plataforma TEXT NOT NULL DEFAULT '',
+        scan_body TEXT NOT NULL DEFAULT '',
+        tibase TEXT NOT NULL DEFAULT '',
+        mesma_marca INTEGER NOT NULL DEFAULT 1,
+        obs TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS itens_atendimento ON atendimento_itens(atendimento_id);
+    CREATE TABLE IF NOT EXISTS atendimento_eventos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        atendimento_id INTEGER NOT NULL REFERENCES atendimentos(id) ON DELETE CASCADE,
+        admin_id INTEGER REFERENCES admins(id),
+        de_status TEXT,
+        para_status TEXT NOT NULL,
+        nota TEXT NOT NULL DEFAULT '',
+        criado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS eventos_atendimento ON atendimento_eventos(atendimento_id);
+    ");
 }
 
 function agora(): string { return date('Y-m-d H:i:s'); }
