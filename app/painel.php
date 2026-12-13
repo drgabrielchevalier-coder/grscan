@@ -34,7 +34,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($titulo) . ' · Painel GR Scan</title>'
        . '<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">'
-       . '<link rel="stylesheet" href="painel.css?v=10">'
+       . '<link rel="stylesheet" href="painel.css?v=11">'
        . '</head><body' . ($admin ? ' class="com-menu"' : '') . '>';
     if (!$admin) {
         // Login e instalação: sem menu
@@ -42,6 +42,13 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
         return;
     }
     $GLOBALS['__com_menu'] = true;
+    // WhatsApp: não lidas no menu e rotina (fila/lembretes) se o cron não rodou nos últimos 10 min
+    $naoLidas = 0;
+    try {
+        require_once __DIR__ . '/whatsapp.php';
+        $naoLidas = wa_nao_lidas_total();
+        if (wa_configurado() && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'whatsapp-config.php') wa_rotina();
+    } catch (Throwable $e) { error_log('GR Scan rotina WhatsApp: ' . $e->getMessage()); }
     $atual = basename($_SERVER['SCRIPT_NAME'] ?? '');
     $master = !empty($admin['master']);
     $link = function (string $arq, string $nome, string $ico, bool $sub = true) use ($atual): string {
@@ -62,8 +69,9 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
         . $grupo('Comercial', 'comercial', ['orcamentos.php', 'precos.php', 'historico.php'],
             $link('orcamentos.php', 'Orçamentos', '') . ($master ? $link('precos.php', 'Tabela de preços', '') : '') . $link('historico.php', 'Histórico de preços', '')
             . $breve('Cobranças e NF (Asaas)', 'B3') . $breve('Financeiro', 'B5'))
-        . $grupo('Integrações', 'integracoes', [], $breve('WhatsApp', 'B2') . $breve('Portal das clínicas', 'B4') . $breve('Estoque de componentes', 'B5'))
-        . $grupo('Sistema', 'sistema', ['administradores.php', 'lixeira.php'], ($master ? $link('administradores.php', 'Administradores', '') : '') . $link('lixeira.php', 'Lixeira', ''));
+        . $grupo('Integrações', 'integracoes', ['whatsapp.php'], str_replace('<span>WhatsApp</span>', '<span>WhatsApp</span><span class="wa-badge" id="wa-nav-badge"' . ($naoLidas ? '' : ' hidden') . '>' . $naoLidas . '</span>', $link('whatsapp.php', 'WhatsApp', ''))
+            . $breve('Portal das clínicas', 'B4') . $breve('Estoque de componentes', 'B5'))
+        . $grupo('Sistema', 'sistema', ['administradores.php', 'lixeira.php', 'whatsapp-config.php'], ($master ? $link('administradores.php', 'Administradores', '') . $link('whatsapp-config.php', 'WhatsApp · conexão', '') : '') . $link('lixeira.php', 'Lixeira', ''));
     $partes = preg_split('/\s+/', trim($admin['nome'])) ?: ['?'];
     $iniciais = mb_strtoupper(mb_substr($partes[0], 0, 1) . (count($partes) > 1 ? mb_substr(end($partes), 0, 1) : ''));
     $DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -90,7 +98,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
 function painel_fim(): void {
     echo '</main>';
     if (!empty($GLOBALS['__com_menu'])) echo '<footer class="rodape">GR Scan <span>•</span> escaneamento intraoral iTero</footer></div>';
-    echo '<script src="painel.js?v=6"></script></body></html>';
+    echo '<script src="painel.js?v=7"></script></body></html>';
 }
 
 function aviso(string $txt, string $tipo = 'erro'): string {

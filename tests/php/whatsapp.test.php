@@ -99,6 +99,8 @@ afirmar($g2 && end($envios())['number'] === '552133334444', 'gatilho: manual env
 wa_modelo_salvar('agendado', true, "Teste {numero} {paciente}", 1);
 afirmar(wa_texto_gatilho('agendado', atendimento_por_id((int)$a1)) === 'Teste ' . atendimento_por_id((int)$a1)['numero'] . ' J.P.', 'modelo: texto editado é usado', wa_texto_gatilho('agendado', atendimento_por_id((int)$a1)));
 afirmar(count(wa_mensagens_atendimento((int)$a1)) === 2, 'ficha: histórico do atendimento');
+$txArq = wa_texto_gatilho('arquivos', atendimento_por_id((int)$a1), ['{link}' => 'https://exemplo.test/arquivos/?t=abc', '{validade}' => '20/12/2026']);
+afirmar(str_contains($txArq, 'https://exemplo.test/arquivos/?t=abc') && str_contains($txArq, '20/12/2026') && str_contains($txArq, 'TiBase Neodent TiBase'), 'arquivos: link, validade e componentes no texto', $txArq);
 
 // Lembrete da véspera: só a partir das 18h, uma vez
 db()->prepare('UPDATE atendimentos SET criado_em = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', strtotime('-2 days')), $a1]);

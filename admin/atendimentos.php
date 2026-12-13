@@ -1,7 +1,7 @@
 <?php
 /* Atendimentos: lista com filtros, novo (inclusive a partir de orçamento), ficha com implantes, status e linha do tempo. */
 require __DIR__ . '/../app/painel.php';
-require __DIR__ . '/../app/lixeira.php';
+require __DIR__ . '/../app/whatsapp.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
@@ -13,16 +13,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $acao = $_POST['acao'] ?? '';
     if ($acao === 'criar') {
         [$nid, $erros] = atendimento_criar($_POST, $aid);
-        if ($nid) { header('Location: atendimentos.php?id=' . $nid . '&ok=criado', true, 303); exit; }
+        if ($nid) { header('Location: atendimentos.php?id=' . $nid . '&ok=criado' . wa_auto('agendado', (int)$nid, [], $aid), true, 303); exit; }
     } elseif ($acao === 'converter' && $orcId) {
         [$nid, $erros, $ja] = atendimento_de_orcamento($orcId, $_POST, $aid);
-        if ($nid) { header('Location: atendimentos.php?id=' . $nid . '&ok=' . ($ja ? 'ja' : 'convertido'), true, 303); exit; }
+        if ($nid) { header('Location: atendimentos.php?id=' . $nid . '&ok=' . ($ja ? 'ja' : 'convertido') . ($ja ? '' : wa_auto('agendado', (int)$nid, [], $aid)), true, 303); exit; }
     } elseif ($acao === 'editar' && $id) {
+        $antes = atendimento_por_id($id);
         [$ok, $erros] = atendimento_editar($id, $_POST, $aid);
-        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=salvo', true, 303); exit; }
+        $wa = '';
+        if ($ok && $antes && atendimento_por_id($id)['data_hora'] !== $antes['data_hora']) {
+            $wa = wa_auto('remarcado', $id, ['{data_anterior}' => date('d/m/Y \à\s H:i', strtotime($antes['data_hora']))], $aid);
+        }
+        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=salvo' . $wa, true, 303); exit; }
     } elseif ($acao === 'status' && $id) {
         [$ok, $m] = atendimento_mudar_status($id, (string)($_POST['para'] ?? ''), $aid, (string)($_POST['nota'] ?? ''));
-        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=status', true, 303); exit; }
+        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=status' . (($_POST['para'] ?? '') === 'cancelado' ? wa_auto('cancelado', $id, [], $aid) : ''), true, 303); exit; }
         $erros = [$m];
     }
 }
@@ -117,13 +122,17 @@ function cartao_arquivos(array $a, array $itens): void {
   <h3>Link para a clínica</h3>
   <?php if ($link):
     $url = link_url($cod);
-    $msg = mensagem_whatsapp_arquivos($a, $itens, $url, $link['vence_em']);
+    $msg = wa_texto_gatilho('arquivos', $a, ['{link}' => $url, '{validade}' => data_br($link['vence_em'])]);
     $cli = clinica_por_id((int)$a['clinica_id']);
     $telDent = '';
     if ($a['dentista_id']) { $st = db()->prepare('SELECT telefone FROM dentistas WHERE id = ?'); $st->execute([$a['dentista_id']]); $telDent = (string)$st->fetchColumn(); } ?>
   <div class="arq-link" id="arq-link">
     <input type="text" readonly value="<?= h($url) ?>" id="arq-url" aria-label="Link de download">
     <button type="button" class="btn btn--gold" data-copiar="arq-url">Copiar</button>
+    <?php if (wa_configurado()): foreach (['dentista' => $telDent, 'clinica' => $cli['telefone'] ?? ''] as $quem => $tel) if ($tel !== ''): ?>
+    <form method="post" action="whatsapp.php"><?= csrf_campo() ?><input type="hidden" name="acao" value="gatilho"><input type="hidden" name="gatilho" value="arquivos"><input type="hidden" name="atendimento" value="<?= $id ?>"><input type="hidden" name="destino" value="<?= $quem ?>">
+      <button class="btn btn--gold btn--wa-api" id="wa-api-<?= $quem ?>">Enviar ao <?= $quem === 'dentista' ? 'dentista' : 'WhatsApp da clínica' ?> (direto)</button></form>
+    <?php endif; endif; ?>
     <?php if ($cli && $cli['telefone'] !== ''): ?><a class="btn btn--line btn--wa" target="_blank" rel="noopener" id="wa-clinica" href="<?= h(whatsapp_link($cli['telefone'], $msg)) ?>">WhatsApp da clínica</a><?php endif; ?>
     <?php if ($telDent !== ''): ?><a class="btn btn--line btn--wa" target="_blank" rel="noopener" id="wa-dentista" href="<?= h(whatsapp_link($telDent, $msg)) ?>">WhatsApp do dentista</a><?php endif; ?>
   </div>
@@ -147,6 +156,45 @@ function cartao_arquivos(array $a, array $itens): void {
   <details class="arq-downloads"><summary>Downloads (<?= count($downloads) ?>)</summary><ul>
     <?php foreach ($downloads as $d): ?><li><?= h(date('d/m/Y H:i', strtotime($d['criado_em']))) ?> · <?= h($d['nome']) ?> · IP <?= h($d['ip']) ?></li><?php endforeach; ?>
   </ul></details><?php endif; ?>
+</section>
+<?php }
+
+/* Cartão "WhatsApp" da ficha: envio direto (manual) dos modelos e histórico */
+function cartao_whatsapp(array $a, array $admin): void {
+    $id = (int)$a['id'];
+    $hist = wa_mensagens_atendimento($id);
+    $cli = clinica_por_id((int)$a['clinica_id']);
+    $numD = '';
+    if (!empty($a['dentista_id'])) { $st = db()->prepare('SELECT telefone FROM dentistas WHERE id = ?'); $st->execute([$a['dentista_id']]); $numD = wa_numero((string)$st->fetchColumn()); }
+    $numC = wa_numero((string)($cli['telefone'] ?? ''));
+    $dest = [];
+    if ($numD !== '') $dest['dentista'] = 'Dentista · ' . telefone_formatado($numD);
+    if ($numC !== '' && $numC !== $numD) $dest['clinica'] = 'Clínica · ' . telefone_formatado($numC);
+    $ROT = WA_GATILHOS + ['manual' => 'Mensagem', 'teste' => 'Teste', 'celular' => 'Pelo celular', 'recebida' => 'Recebida']; ?>
+<section class="cartao" id="whatsapp">
+  <h2>WhatsApp</h2>
+  <?php if (!wa_configurado()): ?>
+  <p class="vazio">WhatsApp ainda não conectado ao painel<?= !empty($admin['master']) ? ' — <a href="whatsapp-config.php">conectar</a>' : '' ?>. Enquanto isso, use os botões do cartão de arquivos.</p>
+  <?php else: ?>
+  <p class="dica"><?= !empty($cli['whatsapp_consentimento']) ? 'A clínica autorizou o WhatsApp: confirmação, lembrete da véspera, remarcação e arquivos saem sozinhos.' : 'A clínica não tem o aceite de WhatsApp no cadastro: nada sai sozinho, use os botões abaixo.' ?></p>
+  <?php if (!$dest): ?><p class="vazio">A clínica e o dentista não têm WhatsApp cadastrado.</p><?php else: ?>
+  <form method="post" action="whatsapp.php" class="wa-gatilhos"><?= csrf_campo() ?><input type="hidden" name="acao" value="gatilho"><input type="hidden" name="atendimento" value="<?= $id ?>">
+    <label>Enviar para<select name="destino"><?php foreach ($dest as $k => $n): ?><option value="<?= $k ?>"><?= h($n) ?></option><?php endforeach; ?></select></label>
+    <?php foreach (['agendado' => 'Enviar confirmação', 'vespera' => 'Enviar lembrete', 'remarcado' => 'Avisar remarcação', 'cancelado' => 'Avisar cancelamento'] as $g => $rot):
+      if ($g === 'cancelado' && $a['status'] !== 'cancelado') continue; if ($g !== 'cancelado' && $a['status'] === 'cancelado') continue; ?>
+      <button class="btn btn--line btn--sm" name="gatilho" value="<?= $g ?>" data-wa-gatilho="<?= $g ?>"><?= $rot ?></button>
+    <?php endforeach; ?>
+  </form>
+  <form method="post" action="whatsapp.php" class="wa-abrir"><?= csrf_campo() ?><input type="hidden" name="acao" value="nova"><input type="hidden" name="numero" value="<?= h(isset($dest['dentista']) ? $numD : $numC) ?>">
+    <button class="btn btn--line btn--sm">Abrir a conversa</button></form>
+  <?php endif; ?>
+  <?php if ($hist): ?>
+  <div class="tabela-wrap"><table class="tabela tabela--wa"><thead><tr><th>Quando</th><th>Mensagem</th><th>Para</th><th>Situação</th></tr></thead><tbody>
+  <?php foreach ($hist as $m): ?>
+    <tr><td><?= h(date('d/m/Y H:i', strtotime($m['criado_em']))) ?></td><td><?= h($ROT[$m['gatilho']] ?? $m['gatilho']) ?><?= $m['admin_nome'] ? ' <small class="dica">· ' . h($m['admin_nome']) . '</small>' : ' <small class="dica">· automática</small>' ?></td>
+      <td><?= h(telefone_formatado($m['numero'])) ?></td><td><span class="wa-check wa-check--<?= h($m['status']) ?>"></span> <?= h($m['status']) ?><?= $m['erro'] !== '' && $m['status'] !== 'enviada' ? ' <small class="dica">' . h($m['erro']) . '</small>' : '' ?></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+  <?php endif; ?>
 </section>
 <?php }
 
@@ -200,6 +248,8 @@ if ($id) {
 <h1>Atendimento <?= h($a['numero']) ?> <span class="status status--<?= h($a['status']) ?>"><?= h(ATD_STATUS[$a['status']] ?? $a['status']) ?></span></h1>
 <?= !$erros && isset($MSG[$_GET['ok'] ?? '']) ? aviso($MSG[$_GET['ok']], 'ok') : '' ?>
 <?= $erros ? aviso('Não foi salvo: ' . implode(' ', $erros)) : '' ?>
+<?= ['enviado' => aviso('Mensagem enviada pelo WhatsApp.', 'ok'), 'fila' => aviso('WhatsApp desconectado: a mensagem ficou na fila e sai quando reconectar.'), 'erro' => aviso('A mensagem automática do WhatsApp não foi enviada: veja o cartão WhatsApp.')][$_GET['wa'] ?? ''] ?? '' ?>
+<?= isset($_GET['wa_aviso']) ? aviso(mb_substr((string)$_GET['wa_aviso'], 0, 200)) : '' ?>
 <?= ($_GET['erro'] ?? '') === 'link' ? aviso('Envie pelo menos um arquivo antes de gerar o link.') : '' ?>
 <?= $outra ? '<p class="aviso aviso--marca" role="status">' . $outra . ' implante(s) com componente de outra marca: confirmar com a clínica antes do escaneamento.</p>' : '' ?>
 <div class="grade2">
@@ -249,7 +299,7 @@ if ($id) {
       <td><?= h($it['tibase'] ?: '—') ?><?= (int)$it['mesma_marca'] ? '' : '<br><span class="alerta-marca">outra marca: confirmar com a clínica</span>' ?></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
-<?php cartao_arquivos($a, $itens); ?>
+<?php cartao_arquivos($a, $itens); cartao_whatsapp($a, $admin); ?>
 <details class="cartao" id="editar"<?= $erroEditar ? ' open' : '' ?>>
   <summary><h2>Editar atendimento</h2></summary>
   <?= $erroEditar ? aviso('Não foi salvo. Corrija e salve de novo: ' . implode(' ', $erros)) : '' ?>

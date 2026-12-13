@@ -504,13 +504,13 @@ function wa_variaveis(array $a, array $extra = []): array {
         $sb[] = '• ' . ($it['dente'] !== '' ? 'Dente ' . $it['dente'] . ($comp !== '' ? ': ' : '') : '') . $comp;
     }
     $t = strtotime($a['data_hora']);
-    return [
+    return array_merge([
         '{saudacao}' => $saud, '{dentista}' => $dent, '{clinica}' => (string)($a['clinica_nome'] ?? ''), '{numero}' => $a['numero'],
         '{data}' => date('d/m/Y', $t), '{hora}' => date('H:i', $t), '{quando}' => date('Y-m-d', $t) === date('Y-m-d') ? 'hoje' : (date('Y-m-d', $t) === date('Y-m-d', strtotime('+1 day')) ? 'amanhã' : 'o dia ' . date('d/m', $t)),
         '{endereco}' => $end !== '' ? $end : 'a confirmar', '{paciente}' => (string)$a['paciente_ref'],
         '{componentes}' => $sb ? "\n*Componentes (scan bodies):*\n" . implode("\n", $sb) . "\n" : '',
         '{link}' => '', '{validade}' => '', '{data_anterior}' => '',
-    ] + $extra;
+    ], $extra);
 }
 
 function wa_preencher(string $texto, array $vars): string {
@@ -565,4 +565,17 @@ function wa_rotina(bool $forcar = false): array {
     wa_cfg_atualizar(['rotina_em' => agora()]);
     wa_atualizar_status();
     return ['ok' => true, 'fila' => wa_processar_fila(), 'lembretes' => wa_lembretes()];
+}
+
+/* Gatilho automático a partir de uma ação do painel. Devolve o pedaço da URL para o aviso na ficha. */
+function wa_auto(string $gatilho, int $atendimentoId, array $extra = [], ?int $adminId = null): string {
+    try {
+        [$id] = wa_gatilho($gatilho, $atendimentoId, $extra, $adminId);
+        if (!$id) return '';
+        $s = wa_mensagem_por_id((int)$id)['status'] ?? '';
+        return '&wa=' . ($s === 'enviada' ? 'enviado' : ($s === 'fila' ? 'fila' : 'erro'));
+    } catch (Throwable $e) {
+        error_log('GR Scan WhatsApp automático: ' . $e->getMessage());
+        return '&wa=erro';
+    }
 }

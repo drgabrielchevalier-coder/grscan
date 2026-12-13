@@ -1,7 +1,7 @@
 <?php
 /* Arquivos do escaneamento (painel): envio em partes (JSON), baixar, excluir, gerar e cancelar o link. */
 require __DIR__ . '/../app/painel.php';
-require __DIR__ . '/../app/arquivos.php';
+require __DIR__ . '/../app/whatsapp.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 
@@ -56,7 +56,8 @@ if ($acao === 'gerar_link') {
     [$cod, $e] = link_gerar($atd, $aid);
     if (!$cod) { header('Location: atendimentos.php?id=' . $atd . '&erro=link#arquivos', true, 303); exit; }
     $_SESSION['links'][$atd] = $cod;
-    $volta('link'); exit;
+    [$lk] = link_validar($cod);
+    header('Location: atendimentos.php?id=' . $atd . '&ok=link' . wa_auto('arquivos', $atd, ['{link}' => link_url($cod), '{validade}' => data_br($lk['vence_em'])], $aid) . '#arquivos', true, 303); exit;
 }
 if ($acao === 'cancelar_link') {
     $st = db()->prepare('SELECT id FROM links_download WHERE id = ? AND atendimento_id = ?');
