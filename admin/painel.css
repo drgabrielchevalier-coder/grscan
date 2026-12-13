@@ -62,3 +62,4 @@ input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: v
 .oferta .acoes { align-items: end; }
 .oferta .campo { min-width: 180px; }
 .status--convite { border-color: var(--gold); color: var(--gold-1); }
+.selo-master { display: inline-block; margin-left: 4px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold-1); font-size: .78em; }

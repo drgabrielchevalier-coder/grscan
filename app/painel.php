@@ -8,14 +8,15 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
     $nav = '';
     if ($admin) {
         $atual = basename($_SERVER['SCRIPT_NAME'] ?? '');
-        $itens = ['index.php' => 'Início', 'orcamentos.php' => 'Orçamentos', 'precos.php' => 'Preços', 'historico.php' => 'Histórico', 'administradores.php' => 'Administradores'];
+        $itens = ['index.php' => 'Início', 'agenda.php' => 'Agenda', 'atendimentos.php' => 'Atendimentos', 'clinicas.php' => 'Clínicas', 'orcamentos.php' => 'Orçamentos', 'historico.php' => 'Histórico'];
+        if (!empty($admin['master'])) $itens += ['precos.php' => 'Preços', 'administradores.php' => 'Administradores'];
         $links = '';
         foreach ($itens as $arq => $nome) {
             $links .= '<a href="' . $arq . '"' . ($arq === $atual ? ' aria-current="page"' : '') . '>' . $nome . '</a>';
         }
         $nav = '<nav class="nav" aria-label="Painel">' . $links . '</nav>'
              . '<form method="post" action="sair.php" class="sair-form">' . csrf_campo()
-             . '<span class="quem">' . h($admin['nome']) . '</span><button type="submit" class="btn btn--line sair">Sair</button></form>';
+             . '<span class="quem">' . h($admin['nome']) . (!empty($admin['master']) ? ' <span class="selo-master">master</span>' : '') . '</span><button type="submit" class="btn btn--line sair">Sair</button></form>';
     }
     echo '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'

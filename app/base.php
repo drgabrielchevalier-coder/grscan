@@ -7,6 +7,9 @@
 declare(strict_types=1);
 date_default_timezone_set('America/Sao_Paulo');
 
+/* Login master: dono do painel (administradores, preços e configurações). E-mail não é segredo. */
+const GRSCAN_MASTER_EMAIL = 'grscan@implantstore.com.br';
+
 function raiz_site(): string { return dirname(__DIR__); }
 
 /* Pasta dos dados: GRSCAN_DADOS (testes) ou ../grscan-dados, criada no primeiro uso */
@@ -91,6 +94,12 @@ function db_migrar(PDO $pdo): void {
     // Colunas acrescentadas depois da primeira versão
     $cols = array_column($pdo->query('PRAGMA table_info(admins)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('totp_ultimo', $cols, true)) $pdo->exec('ALTER TABLE admins ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0');
+    if (!in_array('master', $cols, true)) $pdo->exec('ALTER TABLE admins ADD COLUMN master INTEGER NOT NULL DEFAULT 0');
+    // O e-mail master vira master; sem ele, o administrador ativo mais antigo (ninguém fica sem acesso)
+    $pdo->prepare('UPDATE admins SET master = 1 WHERE email = ? AND master = 0')->execute([GRSCAN_MASTER_EMAIL]);
+    if ((int)$pdo->query('SELECT COUNT(*) FROM admins WHERE master = 1')->fetchColumn() === 0) {
+        $pdo->exec('UPDATE admins SET master = 1 WHERE id = (SELECT MIN(id) FROM admins WHERE ativo = 1)');
+    }
     db_migrar_gestao($pdo);
 }
 

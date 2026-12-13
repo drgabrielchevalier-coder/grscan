@@ -2,7 +2,7 @@
 /* Administradores: criar, desativar/reativar e trocar a própria senha.
    Cada novo administrador ativa o próprio aplicativo autenticador no primeiro acesso. */
 require __DIR__ . '/../app/painel.php';
-$admin = exigir_admin();
+$admin = exigir_master();
 $msg = ''; $tipo = 'ok';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -24,7 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($acao === 'ativo') {
         $id = (int)($_POST['id'] ?? 0); $ativar = ($_POST['valor'] ?? '') === '1';
         $ativos = (int)db()->query('SELECT COUNT(*) FROM admins WHERE ativo = 1')->fetchColumn();
+        $alvo = admin_por_id($id);
         if ($id === (int)$admin['id']) { $msg = 'Você não pode desativar a si mesmo.'; $tipo = 'erro'; }
+        elseif (!$alvo) { $msg = 'Administrador não encontrado.'; $tipo = 'erro'; }
+        elseif (!$ativar && $alvo['master']) { $msg = 'O login master não pode ser desativado.'; $tipo = 'erro'; }
         elseif (!$ativar && $ativos <= 1) { $msg = 'É preciso manter ao menos um administrador ativo.'; $tipo = 'erro'; }
         else {
             db()->prepare('UPDATE admins SET ativo = ? WHERE id = ?')->execute([$ativar ? 1 : 0, $id]);
@@ -43,17 +46,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$admins = db()->query('SELECT id, nome, email, ativo, totp_ativo, criado_em FROM admins ORDER BY ativo DESC, nome')->fetchAll();
+$admins = db()->query('SELECT id, nome, email, ativo, master, totp_ativo, criado_em FROM admins ORDER BY ativo DESC, nome')->fetchAll();
 painel_inicio('Administradores', $admin); ?>
 <h1>Administradores</h1>
 <?= $msg ? aviso($msg, $tipo) : '' ?>
 <section class="cartao">
   <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Autenticador</th><th>Situação</th><th></th></tr></thead><tbody>
   <?php foreach ($admins as $a): ?>
-    <tr><td><?= h($a['nome']) ?></td><td><?= h($a['email']) ?></td>
+    <tr><td><?= h($a['nome']) ?><?= $a['master'] ? ' <span class="selo-master">master</span>' : '' ?></td><td><?= h($a['email']) ?></td>
       <td><?= $a['totp_ativo'] ? 'ativo' : 'pendente (1º acesso)' ?></td>
       <td><span class="status"><?= $a['ativo'] ? 'ativo' : 'inativo' ?></span></td>
-      <td><?php if ((int)$a['id'] !== (int)$admin['id']): ?>
+      <td><?php if ($a['master'] && (int)$a['id'] !== (int)$admin['id']): ?><span class="dica">master</span><?php elseif ((int)$a['id'] !== (int)$admin['id']): ?>
         <form method="post" class="confirmar" data-pergunta="<?= $a['ativo'] ? 'Desativar ' . h($a['nome']) . '?' : '' ?>"><?= csrf_campo() ?>
           <input type="hidden" name="acao" value="ativo"><input type="hidden" name="id" value="<?= (int)$a['id'] ?>">
           <input type="hidden" name="valor" value="<?= $a['ativo'] ? '0' : '1' ?>">

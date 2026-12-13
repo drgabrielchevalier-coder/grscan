@@ -8,7 +8,7 @@ const crypto = require("crypto"), fs = require("fs"), os = require("os"), path =
 const RAIZ = path.join(__dirname, "..");
 const DADOS = path.join(process.argv[2] || os.tmpdir(), "grscan-admin-" + process.pid);
 const PORTA = 8191, BASE = "http://127.0.0.1:" + PORTA;
-const EMAIL = "admin@grscan.test", SENHA = "senha-forte-do-teste-123";
+const EMAIL = "grscan@implantstore.com.br", SENHA = "senha-forte-do-teste-123";
 const results = [];
 const ok = (name, cond, info = "") => { results.push({ name, pass: !!cond }); console.log((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  -> " + String(info).slice(0, 300))); };
 
@@ -48,6 +48,7 @@ async function codigo(seg) {
     let r = await p.goto(BASE + "/admin/instalar.php");
     ok("instalação: cria a chave fora do public_html", fs.existsSync(path.join(DADOS, "grscan-config.php")) && (await p.content()).includes("grscan-config.php"));
     const chave = fs.readFileSync(path.join(DADOS, "grscan-config.php"), "utf8").match(/'chave_instalacao'\s*=>\s*'([^']+)'/)[1];
+    ok("instalação: e-mail master já vem preenchido", (await p.inputValue("[name=email]")) === EMAIL);
     await p.fill("[name=chave]", "chave-errada"); await p.fill("[name=nome]", "Admin Teste"); await p.fill("[name=email]", EMAIL);
     await p.fill("[name=senha]", SENHA); await p.fill("[name=senha2]", SENHA); await p.click("button[type=submit]");
     ok("instalação: chave errada é recusada", (await p.textContent(".aviso--erro")).includes("Chave"), await p.content());
@@ -218,6 +219,11 @@ async function codigo(seg) {
     await p.fill("[name=codigo]", await codigo(seg2)); await p.click("button[type=submit]");
     await p.waitForURL(/admin\/(index\.php)?$/);
     ok("administradores: novo administrador ativa o próprio autenticador no 1º acesso", (await p.textContent(".quem")).includes("Segundo Admin"));
+    ok("master: administrador comum não vê Preços nem Administradores no menu", (await p.locator('.nav a[href="precos.php"], .nav a[href="administradores.php"]').count()) === 0);
+    r = await p.goto(BASE + "/admin/precos.php");
+    ok("master: administrador comum recebe 403 em Preços", r.status() === 403);
+    r = await p.goto(BASE + "/admin/administradores.php");
+    ok("master: administrador comum recebe 403 em Administradores", r.status() === 403);
     await p.click("button.sair"); await p.waitForURL(/entrar\.php/);
     await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA); await p.click("button[type=submit]");
     await p.waitForSelector("[name=codigo]");
@@ -227,6 +233,7 @@ async function codigo(seg) {
     p.once("dialog", (d) => d.accept());
     await p.click(`tr:has-text("${EMAIL2}") button >> text=Desativar`);
     ok("administradores: desativar", (await p.textContent(`tr:has-text("${EMAIL2}")`)).includes("inativo"));
+    ok("master: selo master no cabeçalho e na lista", (await p.textContent(".quem")).includes("master") && (await p.textContent(`tr:has-text("${EMAIL}")`)).includes("master"));
     ok("administradores: não há botão para desativar a si mesmo", (await p.locator(`tr:has-text("${EMAIL}") button >> text=Desativar`).count()) === 0);
     const ctx2 = await b.newContext(); const p2 = await ctx2.newPage();
     await p2.goto(BASE + "/admin/entrar.php");

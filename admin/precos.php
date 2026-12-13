@@ -2,7 +2,7 @@
 /* Editor da tabela comercial. Cada gravação cria uma nova versão (histórico) e vale na hora no site. */
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/precos.php';
-$admin = exigir_admin();
+$admin = exigir_master();
 
 $atual = precos_vigentes();
 $erros = [];
