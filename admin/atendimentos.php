@@ -58,7 +58,7 @@ function form_atendimento(string $acao, array $a, array $itens, bool $usarPost, 
     $dh = $v('data_hora'); $dh = $dh ? str_replace(' ', 'T', substr((string)$dh, 0, 16)) : '';
     $valor = $usarPost ? ($_POST['valor'] ?? '') : (isset($a['valor_centavos']) && $a['valor_centavos'] !== null && $a['valor_centavos'] !== '' ? number_format((int)$a['valor_centavos'] / 100, 2, ',', '.') : '');
     if ($usarPost) { $itens = array_values(array_filter((array)($_POST['itens'] ?? []), 'is_array')); } ?>
-  <form method="post" class="form form--grade" id="form-atendimento"><?= csrf_campo() ?><input type="hidden" name="acao" value="<?= h($acao) ?>">
+  <form method="post" class="form form--grade" id="form-atendimento"<?= $acao === 'editar' ? ' action="atendimentos.php?id=' . (int)$a['id'] . '#editar"' : '' ?>><?= csrf_campo() ?><input type="hidden" name="acao" value="<?= h($acao) ?>">
     <?php if ($previa === null): ?>
     <label>Clínica<select name="clinica_id" required id="sel-clinica"><option value="">Escolha…</option>
       <?php foreach ($clinicas as $c): ?><option value="<?= (int)$c['id'] ?>"<?= (string)$v('clinica_id') === (string)$c['id'] ? ' selected' : '' ?>><?= h($c['nome']) ?></option><?php endforeach; ?></select></label>
@@ -66,7 +66,7 @@ function form_atendimento(string $acao, array $a, array $itens, bool $usarPost, 
       <?php foreach ($dentistas as $d): ?><option value="<?= (int)$d['id'] ?>" data-clinica="<?= (int)$d['clinica_id'] ?>"<?= (string)$v('dentista_id') === (string)$d['id'] ? ' selected' : '' ?>><?= h($d['nome']) ?></option><?php endforeach; ?></select></label>
     <?php endif; ?>
     <label>Data e hora<input type="datetime-local" name="data_hora" required value="<?= h($dh) ?>"></label>
-    <label>Paciente (só iniciais ou primeiro nome)<input name="paciente_ref" required maxlength="30" placeholder="ex.: M.S." value="<?= h($v('paciente_ref')) ?>"></label>
+    <label>Paciente (só iniciais ou primeiro nome, LGPD)<input name="paciente_ref" required maxlength="30" placeholder="ex.: J.C.H. ou José C." value="<?= h($v('paciente_ref')) ?>"></label>
     <label>Valor (R$)<input name="valor" inputmode="decimal" maxlength="15" placeholder="385,00" value="<?= h($valor) ?>"></label>
     <label>Laboratório que recebe os arquivos<select name="laboratorio_id"><option value="">—</option>
       <?php foreach ($labs as $l): ?><option value="<?= (int)$l['id'] ?>"<?= (string)$v('laboratorio_id') === (string)$l['id'] ? ' selected' : '' ?>><?= h($l['nome']) ?></option><?php endforeach; ?></select></label>
@@ -198,8 +198,8 @@ if ($id) {
     painel_inicio($a['numero'], $admin); ?>
 <p><a href="atendimentos.php">← Atendimentos</a> · <a href="agenda.php?semana=<?= h(substr($a['data_hora'], 0, 10)) ?>">ver na agenda</a></p>
 <h1>Atendimento <?= h($a['numero']) ?> <span class="status status--<?= h($a['status']) ?>"><?= h(ATD_STATUS[$a['status']] ?? $a['status']) ?></span></h1>
-<?= isset($MSG[$_GET['ok'] ?? '']) ? aviso($MSG[$_GET['ok']], 'ok') : '' ?>
-<?= $erros ? aviso(implode("\n", $erros)) : '' ?>
+<?= !$erros && isset($MSG[$_GET['ok'] ?? '']) ? aviso($MSG[$_GET['ok']], 'ok') : '' ?>
+<?= $erros ? aviso('Não foi salvo: ' . implode(' ', $erros)) : '' ?>
 <?= ($_GET['erro'] ?? '') === 'link' ? aviso('Envie pelo menos um arquivo antes de gerar o link.') : '' ?>
 <?= $outra ? '<p class="aviso aviso--marca" role="status">' . $outra . ' implante(s) com componente de outra marca: confirmar com a clínica antes do escaneamento.</p>' : '' ?>
 <div class="grade2">
@@ -252,6 +252,7 @@ if ($id) {
 <?php cartao_arquivos($a, $itens); ?>
 <details class="cartao" id="editar"<?= $erroEditar ? ' open' : '' ?>>
   <summary><h2>Editar atendimento</h2></summary>
+  <?= $erroEditar ? aviso('Não foi salvo. Corrija e salve de novo: ' . implode(' ', $erros)) : '' ?>
   <?php form_atendimento('editar', $a, $itens, $erroEditar, $MARCAS, $CONEXOES); ?>
 </details>
 <section class="cartao cartao--excluir"><?= botao_excluir('atendimento', $id, 'btn btn--perigo', 'Excluir atendimento') ?>

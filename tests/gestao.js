@@ -142,12 +142,22 @@ const diaMais = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retur
     ok("link: endereço com código de 43 caracteres", /\/arquivos\/\?t=[A-Za-z0-9_-]{43}$/.test(urlLink), urlLink);
     const wa = await p.getAttribute("#wa-clinica", "href");
     ok("link: WhatsApp da clínica com a mensagem pronta", wa.startsWith("https://wa.me/5521999990000?text=") && decodeURIComponent(wa).includes(urlLink) && decodeURIComponent(wa).includes("M.S."), wa.slice(0, 120));
+    // Editar o paciente depois de gerar o link (atendimento em "Arquivos enviados")
+    await p.click("#editar summary");
+    await p.fill("#form-atendimento [name=paciente_ref]", "José Carlos Horta");
+    await p.click("#form-atendimento button[type=submit]");
+    await p.waitForLoadState();
+    ok("editar: nome completo recusado com aviso dentro do formulário", /#editar$/.test(p.url()) && (await p.textContent("#editar .aviso--erro")).includes("Não foi salvo") && (await p.locator(".aviso--ok").count()) === 0, p.url());
+    await p.fill("#form-atendimento [name=paciente_ref]", "J.C.H.");
+    await p.click("#form-atendimento button[type=submit]"); await p.waitForURL(/ok=salvo/);
+    ok("editar: salvo em Arquivos enviados (mesma data)", (await p.textContent("section.cartao dl")).includes("J.C.H."));
+    ok("editar: mensagem do WhatsApp usa o dado novo", decodeURIComponent(await p.getAttribute("#wa-clinica", "href")).includes("J.C.H."));
     await foto("gestao-arquivos");
     // Sem login, em outro navegador
     const pub = await (await b.newContext()).newPage();
     pub.on("pageerror", (e) => erros.push(e.message));
     let rp = await pub.goto(urlLink);
-    ok("público: abre sem login e lista o arquivo", rp.status() === 200 && (await pub.textContent("main")).includes("Arcada superior.stl") && (await pub.textContent("main")).includes("Clínica Sorriso"));
+    ok("público: abre sem login e lista o arquivo", rp.status() === 200 && (await pub.textContent("main")).includes("J.C.H.") && (await pub.textContent("main")).includes("Arcada superior.stl") && (await pub.textContent("main")).includes("Clínica Sorriso"));
     ok("público: noindex e no-referrer", (rp.headers()["x-robots-tag"] || "").includes("noindex") && rp.headers()["referrer-policy"] === "no-referrer");
     if (SHOTS) await pub.screenshot({ path: path.join(SHOTS, "arquivos-publico.png"), fullPage: true });
     const dl = await pub.request.get(new URL(await pub.getAttribute(".lista a.btn", "href"), urlLink).href);
@@ -167,7 +177,7 @@ const diaMais = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retur
     // ---------- Agenda ----------
     await p.goto(BASE + "/admin/agenda.php?semana=" + amanha);
     ok("agenda: atendimento aparece no dia certo", (await p.textContent(`.ag-col[data-dia="${amanha}"]`)).includes("Clínica Sorriso"));
-    ok("agenda: mostra só as iniciais do paciente", (await p.textContent(`.ag-col[data-dia="${amanha}"]`)).includes("M.S."));
+    ok("agenda: mostra só as iniciais do paciente", (await p.textContent(`.ag-col[data-dia="${amanha}"]`)).includes("J.C.H."));
     ok("agenda: legenda com os status", (await p.locator(".ag-legenda .ag-status").count()) === 7);
     await p.click(".ag-vistas >> text=Dia"); ok("agenda: visão Dia com horários", (await p.locator(".ag-slot").count()) === 14);
     await p.click(".ag-vistas >> text=Mês"); ok("agenda: visão Mês com o atendimento", (await p.textContent(`.ag-mes-cel[data-dia="${amanha}"]`)).includes("Clínica Sorriso"));
