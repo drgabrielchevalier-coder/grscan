@@ -1,5 +1,9 @@
 # Registro de alterações — GR Scan
 
+## 2.6 — 13/12/2026 — Painel claro
+- Painel (`/admin/`) sem o fundo preto: fundo creme e branco, detalhes em dourado (login, barra lateral, cartões,
+  tabelas, agenda e status). O site público continua preto e dourado.
+
 ## 2.5 — 13/12/2026 — Gestão: clínicas, agenda, atendimentos e área restrita
 - Site: botão **Entrar** (cadeado) no cabeçalho, "Área restrita" no rodapé e no menu do celular, e a página
   `/entrar/` com as opções "Equipe GR Scan" (login do painel) e "Clínicas parceiras" (portal em breve).
