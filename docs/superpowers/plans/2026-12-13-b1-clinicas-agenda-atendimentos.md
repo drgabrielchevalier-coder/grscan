@@ -169,6 +169,19 @@ agendado → confirmado → realizado → arquivos_enviados → faturado → pag
 - [ ] Um orçamento já convertido mostra o link "Atendimento ATD-…" no lugar do botão. A lista de orçamentos mostra o status `convertido`.
 - [ ] Commit `gestão B1: converter orçamento em atendimento`.
 
+## Tarefa 6b — Botão de acesso à área restrita no site
+
+**Arquivos:** `index.html`, `styles.css`, `entrar/index.html` (nova), `.htaccess` se for preciso
+
+- [ ] No cabeçalho do site, um botão discreto **"Entrar"** com ícone de cadeado, ao lado do WhatsApp. No celular ele fica dentro do menu, abaixo dos botões de agendar e orçamento.
+- [ ] No rodapé, o link **"Área restrita"**.
+- [ ] Os dois levam a `/entrar/`, uma página preta e dourada com dois cartões:
+  - **Equipe GR Scan**, que leva a `/admin/entrar.php`;
+  - **Clínicas parceiras**, que mostra "Portal das clínicas em breve — fale conosco no WhatsApp" até a B4. Na B4, passa a levar a `/clinica/entrar.php`.
+- [ ] `/entrar/` fica com `noindex` e fora do `sitemap.xml`.
+- [ ] Teste: em `tests/regressao.js`, o botão aparece em 1280 px e no menu em 390 px, e os links abrem a tela de login.
+- [ ] Commit `site: botão Entrar e página de área restrita`.
+
 ## Tarefa 7 — Testes de navegador
 
 **Arquivos:** `tests/gestao.js` (novo; sobe o próprio `php -S` com banco temporário, como o `tests/admin.js`)
