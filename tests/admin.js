@@ -219,7 +219,7 @@ async function codigo(seg) {
     await p.fill("[name=codigo]", await codigo(seg2)); await p.click("button[type=submit]");
     await p.waitForURL(/admin\/(index\.php)?$/);
     ok("administradores: novo administrador ativa o próprio autenticador no 1º acesso", (await p.textContent(".quem")).includes("Segundo Admin"));
-    ok("master: administrador comum não vê Preços nem Administradores no menu", (await p.locator('.nav a[href="precos.php"], .nav a[href="administradores.php"]').count()) === 0);
+    ok("master: administrador comum não vê Preços nem Administradores no menu", (await p.locator('.sidebar a[href="precos.php"], .sidebar a[href="administradores.php"]').count()) === 0);
     r = await p.goto(BASE + "/admin/precos.php");
     ok("master: administrador comum recebe 403 em Preços", r.status() === 403);
     r = await p.goto(BASE + "/admin/administradores.php");
@@ -233,7 +233,7 @@ async function codigo(seg) {
     p.once("dialog", (d) => d.accept());
     await p.click(`tr:has-text("${EMAIL2}") button >> text=Desativar`);
     ok("administradores: desativar", (await p.textContent(`tr:has-text("${EMAIL2}")`)).includes("inativo"));
-    ok("master: selo master no cabeçalho e na lista", (await p.textContent(".quem")).includes("master") && (await p.textContent(`tr:has-text("${EMAIL}")`)).includes("master"));
+    ok("master: selo master no cabeçalho e na lista", (await p.textContent(".profile")).includes("master") && (await p.textContent(`tr:has-text("${EMAIL}")`)).includes("master"));
     ok("administradores: não há botão para desativar a si mesmo", (await p.locator(`tr:has-text("${EMAIL}") button >> text=Desativar`).count()) === 0);
     const ctx2 = await b.newContext(); const p2 = await ctx2.newPage();
     await p2.goto(BASE + "/admin/entrar.php");

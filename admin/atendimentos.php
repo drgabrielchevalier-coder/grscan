@@ -114,7 +114,6 @@ if (isset($_GET['novo']) || $orcId) {
 </section>
 <?php endif; ?>
 <section class="cartao"><?php form_atendimento($o ? 'converter' : 'criar', $base, [], (bool)$erros, $MARCAS, $CONEXOES, $previa); ?></section>
-<script src="painel.js?v=2"></script>
 <?php painel_fim(); exit;
 }
 
@@ -185,7 +184,6 @@ if ($id) {
   <summary><h2>Editar atendimento</h2></summary>
   <?php form_atendimento('editar', $a, $itens, $erroEditar, $MARCAS, $CONEXOES); ?>
 </details>
-<script src="painel.js?v=2"></script>
 <?php painel_fim(); exit;
 }
 

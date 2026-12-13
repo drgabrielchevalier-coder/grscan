@@ -121,7 +121,6 @@ if ($id) {
     <button type="submit" class="btn <?= $c['ativo'] ? 'btn--perigo' : 'btn--line' ?>"><?= $c['ativo'] ? 'Desativar cadastro' : 'Reativar cadastro' ?></button>
   </form>
 </section>
-<script src="painel.js?v=2"></script>
 <?php painel_fim(); exit;
 }
 
