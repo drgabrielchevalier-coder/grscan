@@ -63,3 +63,21 @@ input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: v
 .oferta .campo { min-width: 180px; }
 .status--convite { border-color: var(--gold); color: var(--gold-1); }
 .selo-master { display: inline-block; margin-left: 4px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold-1); font-size: .78em; }
+/* ---------- Gestão (B1) ---------- */
+.form--grade { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: end; }
+.form--grade .largo { grid-column: 1 / -1; }
+.form .check, .filtros .check { display: flex; align-items: center; gap: 10px; color: var(--text); }
+.form--linha { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 16px; }
+.form--linha label { display: grid; gap: 4px; color: var(--soft); font-size: .88em; flex: 1 1 160px; }
+textarea { resize: vertical; }
+.btn--sm { min-height: 36px; padding: 6px 12px; font-size: .88em; }
+.status--agendado { border-color: #6b7fa8; color: #c9d6f2; }
+.status--confirmado { border-color: var(--gold); color: var(--gold-1); }
+.status--realizado { border-color: #7fb7a8; color: #cdeee4; }
+.status--arquivos_enviados { border-color: #8f9bd1; color: #dadff7; }
+.status--faturado { border-color: #c79bd1; color: #f0dcf5; }
+.status--pago, .status--ok { border-color: var(--ok); color: #d6f3dc; }
+.status--cancelado { border-color: var(--danger); color: #ffd4c9; }
+.alerta-marca { color: var(--gold-1); background: rgba(217, 164, 65, .12); border: 1px solid var(--gold); border-radius: 6px; padding: 2px 8px; font-size: .85em; display: inline-block; }
+tr.outra-marca td { background: rgba(217, 164, 65, .06); }
+h1 .status { font-size: .5em; vertical-align: middle; font-weight: 500; }
