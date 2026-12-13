@@ -199,6 +199,39 @@ const diaMais = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retur
     await p.goto(BASE + "/admin/" + "atendimentos.php?orcamento=" + (await p.url()).match(/id=(\d+)/)[1]);
     ok("conversão: tentar de novo abre o atendimento existente", /ok=ja/.test(p.url()));
 
+    // ---------- Excluir e lixeira ----------
+    await p.goto(BASE + "/admin/orcamentos.php");
+    await p.click(`a >> text=${orc.numero}`);
+    await p.click("[data-excluir=orcamento]"); await p.waitForURL(/orcamentos\.php\?excluido=/);
+    ok("excluir: orçamento some da lista e mostra Desfazer", !(await p.textContent("main")).includes(orc.numero + "<") && (await p.locator(`table >> text=${orc.numero}`).count()) === 0 && await p.isVisible("#desfazer"));
+    await p.click("#desfazer"); await p.waitForURL(/restaurado=1/);
+    ok("desfazer: orçamento volta", (await p.textContent("h1")).includes(orc.numero));
+    await p.goto(BASE + "/admin/clinicas.php");
+    await p.click("a >> text=Clínica Sorriso");
+    const cliUrl = p.url();
+    await p.click("[data-excluir=clinica]"); await p.waitForURL(/clinicas\.php\?excluido=/);
+    ok("excluir: aviso diz o que foi junto", /Foram junto: .*atendimento/.test(await p.textContent(".aviso--lixeira")), await p.textContent(".aviso--lixeira"));
+    ok("excluir: clínica some da lista", (await p.locator("table >> text=Clínica Sorriso").count()) === 0);
+    await p.goto(BASE + "/admin/agenda.php?semana=" + amanha);
+    ok("excluir: atendimentos da clínica somem da agenda", !(await p.textContent("main")).includes("Clínica Sorriso"));
+    await p.goto(atdUrl);
+    ok("excluir: ficha do atendimento mostra 'na lixeira'", await p.isVisible("#na-lixeira"));
+    await p.goto(BASE + "/admin/lixeira.php");
+    ok("lixeira: no menu Sistema", (await p.locator(".sidebar a[href='lixeira.php']").count()) === 1);
+    ok("lixeira: lista a clínica com 30 dias", (await p.textContent(".tabela--lixeira")).includes("Clínica Sorriso") && (await p.textContent(".tabela--lixeira")).includes("30 dias"));
+    await foto("gestao-lixeira");
+    await p.click(".tabela--lixeira tr:has-text('Clínica Sorriso') >> text=Restaurar"); await p.waitForURL(/restaurado=1/);
+    await p.goto(BASE + "/admin/agenda.php?semana=" + amanha);
+    ok("restaurar: clínica volta com os atendimentos", (await p.textContent(`.ag-col[data-dia="${amanha}"]`)).includes("Clínica Sorriso"));
+    await p.goto(BASE + "/admin/laboratorios.php");
+    await p.click("tr:has-text('Lab Prótese RJ') [data-excluir=laboratorio]"); await p.waitForURL(/excluido=/);
+    ok("excluir: laboratório some da lista", (await p.locator("table >> text=Lab Prótese RJ").count()) === 0);
+    await p.goto(BASE + "/admin/lixeira.php");
+    await p.click(".tabela--lixeira tr:has-text('Lab Prótese RJ') >> text=Apagar agora"); await p.waitForURL(/ok=apagado/);
+    ok("apagar agora: lixeira vazia", (await p.textContent("main")).includes("A lixeira está vazia"));
+    await p.goto(atdUrl);
+    ok("apagar agora: atendimento guarda o nome do laboratório", (await p.textContent("main")).includes("Laboratório: Lab Prótese RJ (cadastro apagado)"));
+
     // ---------- Celular ----------
     await p.setViewportSize({ width: 390, height: 844 });
     await p.goto(BASE + "/admin/atendimentos.php");

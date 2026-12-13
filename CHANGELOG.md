@@ -1,5 +1,16 @@
 # Registro de alterações — GR Scan
 
+## 2.8 — 13/12/2026 — Excluir dados com lixeira
+- **Botão Excluir** para orçamentos, atendimentos, clínicas, dentistas e laboratórios, disponível para todos os
+  administradores. Antes de excluir, uma pergunta diz o que vai junto: a clínica leva os dentistas e os atendimentos
+  dela; o atendimento leva os arquivos, e o link de download para de abrir.
+- **Lixeira** (Sistema → Lixeira):
+  - o item fica 30 dias e pode ser restaurado com tudo que saiu junto, ou apagado de vez na hora;
+  - depois de 30 dias é apagado sozinho, com os arquivos do escaneamento;
+  - logo depois de excluir aparece o botão "Desfazer".
+- O que está na lixeira não entra nas listas, na agenda nem nos números da Visão geral. Os números (GRS-…, ATD-…)
+  não são reaproveitados, e o histórico (auditoria) é mantido.
+
 ## 2.7 — 13/12/2026 — Agenda no modelo do Prótea e arquivos do escaneamento
 - **Arquivos do escaneamento** na ficha do atendimento:
   - arrastar ou escolher .zip/.stl/.ply/.obj/.pdf/.jpg/.png, até 500 MB cada;

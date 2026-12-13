@@ -7,12 +7,12 @@ $admin = exigir_admin();
 $hoje = date('Y-m-d');
 $mes = date('Y-m-01');
 $q = fn(string $sql, array $p = []) => (function () use ($sql, $p) { $st = db()->prepare($sql); $st->execute($p); return $st->fetchColumn(); })();
-$novos = (int)$q("SELECT COUNT(*) FROM orcamentos WHERE status = 'solicitado'");
-$noMes = (int)$q('SELECT COUNT(*) FROM orcamentos WHERE criado_em >= ?', [$mes]);
-$valorMes = (int)$q('SELECT COALESCE(SUM(subtotal_centavos), 0) FROM orcamentos WHERE criado_em >= ?', [$mes]);
+$novos = (int)$q("SELECT COUNT(*) FROM orcamentos WHERE status = 'solicitado' AND excluido_em IS NULL");
+$noMes = (int)$q('SELECT COUNT(*) FROM orcamentos WHERE excluido_em IS NULL AND criado_em >= ?', [$mes]);
+$valorMes = (int)$q('SELECT COALESCE(SUM(subtotal_centavos), 0) FROM orcamentos WHERE excluido_em IS NULL AND criado_em >= ?', [$mes]);
 $versao = precos_versao_vigente();
 $proximos = agenda_listar($hoje, date('Y-m-d', strtotime('+1 day')));
-$ultimos = db()->query('SELECT id, numero, criado_em, dados_json, total_centavos, subtotal_centavos, pendente, status FROM orcamentos ORDER BY id DESC LIMIT 5')->fetchAll();
+$ultimos = db()->query('SELECT id, numero, criado_em, dados_json, total_centavos, subtotal_centavos, pendente, status FROM orcamentos WHERE excluido_em IS NULL ORDER BY id DESC LIMIT 5')->fetchAll();
 
 painel_inicio('Início', $admin);
 ?>

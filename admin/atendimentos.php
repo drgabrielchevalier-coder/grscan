@@ -1,7 +1,7 @@
 <?php
 /* Atendimentos: lista com filtros, novo (inclusive a partir de orçamento), ficha com implantes, status e linha do tempo. */
 require __DIR__ . '/../app/painel.php';
-require __DIR__ . '/../app/arquivos.php';
+require __DIR__ . '/../app/lixeira.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
@@ -52,7 +52,7 @@ function linha_item(int $i, array $it): string {
 /* Formulário completo do atendimento (novo, conversão ou edição) */
 function form_atendimento(string $acao, array $a, array $itens, bool $usarPost, array $marcas, array $conexoes, ?array $previa = null): void {
     $clinicas = clinicas_listar('', true);
-    $dentistas = db()->query('SELECT d.id, d.nome, d.clinica_id FROM dentistas d JOIN clinicas c ON c.id = d.clinica_id WHERE d.ativo = 1 AND c.ativo = 1 ORDER BY d.nome COLLATE NOCASE')->fetchAll();
+    $dentistas = db()->query('SELECT d.id, d.nome, d.clinica_id FROM dentistas d JOIN clinicas c ON c.id = d.clinica_id WHERE d.ativo = 1 AND c.ativo = 1 AND d.excluido_em IS NULL AND c.excluido_em IS NULL ORDER BY d.nome COLLATE NOCASE')->fetchAll();
     $labs = laboratorios_listar(true);
     $v = fn($k) => valor_campo($a, $k, $usarPost);
     $dh = $v('data_hora'); $dh = $dh ? str_replace(' ', 'T', substr((string)$dh, 0, 16)) : '';
@@ -157,6 +157,7 @@ if (isset($_GET['novo']) || $orcId) {
         $ja = atendimento_do_orcamento($orcId);
         if ($ja) { header('Location: atendimentos.php?id=' . (int)$ja['id'] . '&ok=ja', true, 303); exit; }
         $st = db()->prepare('SELECT * FROM orcamentos WHERE id = ?'); $st->execute([$orcId]); $o = $st->fetch();
+        if ($o) lixeira_bloquear_ficha('orcamento', $orcId, $admin, 'orcamentos.php');
         if (!$o) { http_response_code(404); painel_inicio('Não encontrado', $admin); echo '<h1>Orçamento não encontrado</h1>'; painel_fim(); exit; }
         $previa = orcamento_previa_conversao($o);
     }
@@ -186,6 +187,7 @@ if (isset($_GET['novo']) || $orcId) {
 // ---------- Ficha ----------
 if ($id) {
     $a = atendimento_por_id($id);
+    if ($a) lixeira_bloquear_ficha('atendimento', $id, $admin, 'atendimentos.php');
     if (!$a) { http_response_code(404); painel_inicio('Não encontrado', $admin); echo '<h1>Atendimento não encontrado</h1><p><a href="atendimentos.php">Voltar</a></p>'; painel_fim(); exit; }
     $itens = atendimento_itens($id);
     $eventos = atendimento_eventos($id);
@@ -252,6 +254,8 @@ if ($id) {
   <summary><h2>Editar atendimento</h2></summary>
   <?php form_atendimento('editar', $a, $itens, $erroEditar, $MARCAS, $CONEXOES); ?>
 </details>
+<section class="cartao cartao--excluir"><?= botao_excluir('atendimento', $id, 'btn btn--perigo', 'Excluir atendimento') ?>
+  <p class="dica">Vai para a lixeira por 30 dias, com os arquivos; o link de download para de abrir.</p></section>
 <?php painel_fim(); exit;
 }
 

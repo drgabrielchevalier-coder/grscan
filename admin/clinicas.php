@@ -1,7 +1,7 @@
 <?php
 /* Clínicas (e dentistas/laboratórios clientes): lista, ficha, edição, dentistas e consentimento do WhatsApp. */
 require __DIR__ . '/../app/painel.php';
-require __DIR__ . '/../app/atendimentos.php';
+require __DIR__ . '/../app/lixeira.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
@@ -68,9 +68,10 @@ if ($novo) {
 // ---------- Ficha ----------
 if ($id) {
     $c = clinica_por_id($id);
+    if ($c) lixeira_bloquear_ficha('clinica', $id, $admin, 'clinicas.php');
     if (!$c) { http_response_code(404); painel_inicio('Não encontrada', $admin); echo '<h1>Clínica não encontrada</h1><p><a href="clinicas.php">Voltar</a></p>'; painel_fim(); exit; }
     $dentistas = dentistas_da_clinica($id);
-    $st = db()->prepare('SELECT * FROM atendimentos WHERE clinica_id = ? ORDER BY data_hora DESC LIMIT 15'); $st->execute([$id]);
+    $st = db()->prepare('SELECT * FROM atendimentos WHERE clinica_id = ? AND excluido_em IS NULL ORDER BY data_hora DESC LIMIT 15'); $st->execute([$id]);
     $atds = $st->fetchAll();
     $erroForm = $erros && ($_POST['acao'] ?? '') === 'salvar';
     painel_inicio($c['nome'], $admin); ?>
@@ -95,7 +96,8 @@ if ($id) {
     <tr><td><?= h($d['nome']) ?></td><td><?= h($d['cro'] ?: '—') ?></td><td><?= h($d['telefone'] ? telefone_formatado($d['telefone']) : '—') ?></td><td><?= h($d['email'] ?: '—') ?></td>
       <td><span class="status"><?= $d['ativo'] ? 'ativo' : 'inativo' ?></span></td>
       <td><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista_ativo"><input type="hidden" name="dentista_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="valor" value="<?= $d['ativo'] ? '0' : '1' ?>">
-        <button type="submit" class="btn btn--line btn--sm"><?= $d['ativo'] ? 'Desativar' : 'Reativar' ?></button></form></td></tr>
+        <button type="submit" class="btn btn--line btn--sm"><?= $d['ativo'] ? 'Desativar' : 'Reativar' ?></button></form>
+        <?= botao_excluir('dentista', (int)$d['id'], 'btn btn--line btn--sm btn--excluir') ?></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
   <form method="post" class="form form--linha"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista">
     <label>Nome<input name="nome" required maxlength="120"></label>
@@ -118,8 +120,10 @@ if ($id) {
 <section class="cartao">
   <form method="post" class="confirmar" data-pergunta="<?= $c['ativo'] ? 'Desativar ' . h($c['nome']) . '? Ela some das listas, mas o histórico fica guardado.' : '' ?>"><?= csrf_campo() ?>
     <input type="hidden" name="acao" value="ativo"><input type="hidden" name="valor" value="<?= $c['ativo'] ? '0' : '1' ?>">
-    <button type="submit" class="btn <?= $c['ativo'] ? 'btn--perigo' : 'btn--line' ?>"><?= $c['ativo'] ? 'Desativar cadastro' : 'Reativar cadastro' ?></button>
+    <button type="submit" class="btn <?= $c['ativo'] ? 'btn--line' : 'btn--line' ?>"><?= $c['ativo'] ? 'Desativar cadastro' : 'Reativar cadastro' ?></button>
   </form>
+  <?= botao_excluir('clinica', $id, 'btn btn--perigo', 'Excluir clínica') ?>
+  <p class="dica">Desativar guarda o histórico. Excluir manda para a lixeira (30 dias), com os dentistas e atendimentos da clínica.</p>
 </section>
 <?php painel_fim(); exit;
 }

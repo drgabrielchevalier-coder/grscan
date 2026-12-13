@@ -305,3 +305,15 @@ input, select, textarea { background: #fff; }
 .arq-msg summary, .arq-downloads summary { cursor: pointer; color: var(--gold-1); margin: 8px 0; }
 .arq-downloads ul { margin: 0; padding-left: 18px; color: var(--soft); font-size: .9em; }
 .tabela--links { margin-top: 12px; }
+
+/* ---------- Excluir e lixeira ---------- */
+.form-excluir { display: inline-block; margin: 0; }
+.btn--excluir { color: var(--danger); border-color: rgba(179, 71, 58, .45); }
+.btn--excluir:hover, .btn--perigo:hover { background: rgba(179, 71, 58, .08); }
+.tabela td form + .form-excluir { margin-left: 6px; }
+.cartao--excluir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.cartao--excluir .dica { margin: 0; }
+.aviso--lixeira { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.aviso--lixeira form { margin: 0; }
+.acoes-linha { white-space: nowrap; }
+.acoes-linha form { display: inline-block; margin: 0 4px 0 0; }
