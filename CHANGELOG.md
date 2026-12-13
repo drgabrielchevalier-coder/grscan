@@ -1,5 +1,21 @@
 # Registro de alterações — GR Scan
 
+## 2.7 — 13/12/2026 — Agenda no modelo do Prótea e arquivos do escaneamento
+- **Arquivos do escaneamento** na ficha do atendimento:
+  - arrastar ou escolher .zip/.stl/.ply/.obj/.pdf/.jpg/.png, até 500 MB cada;
+  - envio em partes de 2 MB, com barra de progresso;
+  - os arquivos ficam fora do `public_html` e são apagados sozinhos depois de 90 dias.
+- **Link de download sem login** (`/arquivos/?t=…`):
+  - vale 30 dias, pode ser cancelado e cada download fica registrado;
+  - o banco guarda só o hash do código;
+  - botões Copiar e WhatsApp da clínica/dentista com a mensagem pronta (iniciais do paciente e scan bodies);
+  - gerar o link passa o atendimento de "Realizado" para "Arquivos enviados".
+- Agenda do painel refeita como a do Prótea: cabeçalho, resumo do período (atendimentos, confirmados, a confirmar,
+  valor previsto), filtros de status e clínica que se aplicam ao escolher, barra com ← Hoje → e visões Dia, Semana e Mês,
+  legenda dos status e cartões com horário, clínica, paciente (iniciais), implantes e selo de status.
+- Visão Dia com horários de 07:00 a 20:00 e "+ Horário livre" que já abre o novo atendimento com a data e a hora.
+- Fonte Inter (a mesma do Prótea) em todo o painel, hospedada no próprio site. Cores mantidas.
+
 ## 2.6 — 13/12/2026 — Painel claro
 - Painel (`/admin/`) sem o fundo preto: fundo creme e branco, detalhes em dourado (login, barra lateral, cartões,
   tabelas, agenda e status). O site público continua preto e dourado.

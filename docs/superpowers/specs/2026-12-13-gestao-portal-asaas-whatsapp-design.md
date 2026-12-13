@@ -108,3 +108,55 @@ e um commit por tarefa. Nada vai para o branch de produção sem a sua autoriza�
 2. Fechamento mensal das parceiras: vencimento em que dia do mês?
 3. A NF deve sair no nome da clínica (CNPJ) ou pode sair para o dentista (CPF) quando a clínica
    não tiver CNPJ? (Proposta: o cadastro escolhe.)
+
+## 7. Complemento (13/12/2026): arquivos do escaneamento e link para o WhatsApp
+
+Pedido: "um espaço para subir os arquivos, que conste também no portal do dentista, e um link para mandar
+no WhatsApp do dentista ou da clínica dizendo que os arquivos estão disponíveis para download".
+Decisão do dono: **link seguro sem login** (o portal, na B4, mostrará os mesmos arquivos).
+
+- **Envio (painel, ficha do atendimento):** cartão "Arquivos do escaneamento". Os arquivos podem ser arrastados ou
+  escolhidos: `.zip`, `.stl`, `.ply`, `.obj`, `.pdf`, `.jpg`, `.png`, até 500 MB cada. O envio é feito em partes de 2 MB,
+  para não depender do limite de upload da Hostinger, e mostra uma barra de progresso. Os arquivos ficam em
+  `grscan-dados/arquivos/<atendimento>/`, fora do `public_html`, e são apagados sozinhos depois de 90 dias.
+  A lista mostra nome, tamanho, data e quando o arquivo será apagado, com botão de excluir.
+- **Link de download:**
+  - **Segurança:** o botão "Gerar link" cria um endereço `/arquivos/?t=<código>` com 43 caracteres aleatórios.
+    O banco guarda só o hash do código. O link vale 30 dias, pode ser cancelado e cada download fica registrado
+    (data, IP, arquivo).
+  - **Mostrado no painel:** o link aparece com os botões "Copiar", "WhatsApp da clínica" e "WhatsApp do dentista".
+    Os botões do WhatsApp abrem a conversa com a mensagem pronta (dados do atendimento e dos scan bodies), e só
+    aparecem quando há telefone.
+  - **Status:** se o atendimento estiver "realizado", gerar o link passa o status para "arquivos enviados".
+- **Página pública de download:** preta e dourada como o site, com `noindex`. Mostra a clínica, a data, as iniciais do
+  paciente, os arquivos com botão de baixar e até quando o link vale. Um link vencido ou cancelado mostra uma
+  mensagem com o WhatsApp da GR Scan.
+- **Tabelas:**
+  - `arquivos`: id, atendimento, nome, caminho, tamanho, sha256, quem enviou, data, data para apagar, data em que foi apagado;
+  - `links_download`: id, atendimento, hash do código, quem criou, data de criação, vencimento, data de cancelamento;
+  - `downloads`: arquivo, link, IP, data.
+- **Portal (B4):** vai listar os mesmos arquivos para a clínica logada.
+
+## 8. Complemento (13/12/2026): Asaas compartilhado com o Prótea (mesmo CNPJ)
+
+Decisão do dono: a GR Scan usa **a mesma conta do Asaas do Prótea** (mesmo CNPJ), com uma forma clara de distinguir
+o faturamento de cada um.
+
+- **Chave da API:** a mesma conta, mas a chave fica só em `grscan-dados/config.local.php`. Se o Asaas permitir,
+  usar uma chave própria da GR Scan, para poder revogar uma sem parar a outra.
+- **Marcação em tudo que a GR Scan cria no Asaas:**
+  - `externalReference` com prefixo `grscan-`:
+    - `grscan-atd-<id>` para a cobrança avulsa;
+    - `grscan-fech-<clínica>-<AAAA-MM>` para o fechamento mensal;
+    - `grscan-cli-<id>` para o cliente.
+
+    O Prótea já usa `protea-clinic-<id>`.
+  - Descrição das cobranças começando com **"GR Scan —"**, por exemplo "GR Scan — escaneamento intraoral iTero ATD-2026-00012".
+  - NFS-e com a descrição e o código de serviço da GR Scan (escaneamento), diferentes dos do Prótea (licença de software).
+- **Clientes:** a GR Scan cria o próprio cliente no Asaas para cada clínica (`grscan-cli-<id>`), mesmo que a clínica
+  também seja cliente do Prótea. Assim os relatórios não se misturam.
+- **Webhook:** um endereço próprio (`/webhooks/asaas.php`) cadastrado como um segundo webhook na mesma conta, com
+  token próprio. Cada sistema processa só os eventos com o seu prefixo e ignora os outros. O Prótea já faz isso:
+  registra "sem organização correspondente" e segue.
+- **No painel da GR Scan:** relatórios e fechamentos só consideram as cobranças `grscan-`. Na tela do Asaas, dá para
+  filtrar pela descrição "GR Scan —".

@@ -1,7 +1,7 @@
 <?php
 /* Atendimentos: lista com filtros, novo (inclusive a partir de orçamento), ficha com implantes, status e linha do tempo. */
 require __DIR__ . '/../app/painel.php';
-require __DIR__ . '/../app/atendimentos.php';
+require __DIR__ . '/../app/arquivos.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
@@ -28,7 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $MSG = ['criado' => 'Atendimento criado.', 'convertido' => 'Orçamento convertido em atendimento.', 'ja' => 'Este orçamento já tinha virado atendimento: abrimos o existente.',
-    'salvo' => 'Atendimento salvo.', 'status' => 'Status atualizado.'];
+    'salvo' => 'Atendimento salvo.', 'status' => 'Status atualizado.', 'arquivo_excluido' => 'Arquivo excluído.',
+    'link' => 'Link de download gerado. Copie ou envie pelo WhatsApp.', 'link_cancelado' => 'Link cancelado: ele não abre mais.'];
 $MARCAS = ['Neodent', 'Straumann', 'Nobel Biocare', 'S.I.N.', 'Singular', 'Conexão', 'Implacil De Bortoli', 'Titaniumfix', 'Dentsply Sirona', 'Zimmer Biomet', 'Bionnovation', 'Intraoss', 'Osstem', 'Megagen', 'Kopp', 'Emfils'];
 $CONEXOES = ['HE (hexágono externo)', 'HI (hexágono interno)', 'CM (cone Morse)', 'GM', 'Tri-channel', 'Octógono', 'Mini pilar'];
 
@@ -84,6 +85,71 @@ function form_atendimento(string $acao, array $a, array $itens, bool $usarPost, 
   </form>
 <?php }
 
+/* Cartão "Arquivos do escaneamento": envio, lista, link e downloads */
+function cartao_arquivos(array $a, array $itens): void {
+    arquivos_limpar_vencidos();
+    $id = (int)$a['id'];
+    $arquivos = arquivos_do_atendimento($id);
+    $links = links_do_atendimento($id);
+    $downloads = downloads_do_atendimento($id);
+    $cod = $_SESSION['links'][$id] ?? null;
+    $link = null;
+    if ($cod) { [$link] = link_validar($cod); if (!$link) { unset($_SESSION['links'][$id]); $cod = null; } }
+    $acoes = 'arquivos.php';
+    $form = fn(string $acao, string $extra = '') => '<input type="hidden" name="acao" value="' . $acao . '"><input type="hidden" name="atendimento" value="' . $id . '">' . $extra . csrf_campo(); ?>
+<section class="cartao" id="arquivos">
+  <h2>Arquivos do escaneamento</h2>
+  <div class="arq-soltar" id="arq-soltar" data-atendimento="<?= $id ?>" data-csrf="<?= h(csrf_token()) ?>" data-max="<?= ARQ_MAX_BYTES ?>" data-ext="<?= h(implode(',', ARQ_EXTENSOES)) ?>">
+    <input type="file" id="arq-input" multiple accept=".<?= h(implode(',.', ARQ_EXTENSOES)) ?>">
+    <label for="arq-input"><?= icone('upload') ?><b>Arraste os arquivos aqui</b> ou <u>escolha no computador</u></label>
+    <p class="dica">.zip, .stl, .ply, .obj, .pdf, .jpg ou .png · até 500 MB cada · apagados sozinhos depois de <?= ARQ_DIAS ?> dias</p>
+  </div>
+  <ul class="arq-fila" id="arq-fila" aria-live="polite"></ul>
+  <?php if (!$arquivos): ?><p class="vazio">Nenhum arquivo enviado.</p><?php else: ?>
+  <div class="tabela-wrap"><table class="tabela tabela--arquivos"><thead><tr><th>Arquivo</th><th class="num">Tamanho</th><th>Enviado</th><th>Apagado em</th><th class="num">Downloads</th><th></th></tr></thead><tbody>
+  <?php foreach ($arquivos as $f): ?>
+    <tr><td><a href="<?= $acoes ?>?baixar=<?= (int)$f['id'] ?>"><?= h($f['nome']) ?></a></td><td class="num"><?= tamanho_legivel((int)$f['tamanho']) ?></td>
+      <td><?= h(date('d/m/Y H:i', strtotime($f['criado_em']))) ?></td><td><?= h(data_br($f['apagar_em'])) ?></td><td class="num"><?= (int)$f['n_downloads'] ?></td>
+      <td><form method="post" action="<?= $acoes ?>" class="confirmar" data-pergunta="Excluir <?= h($f['nome']) ?>?"><?= $form('excluir', '<input type="hidden" name="arquivo" value="' . (int)$f['id'] . '">') ?>
+        <button type="submit" class="btn btn--line btn--sm">Excluir</button></form></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+
+  <h3>Link para a clínica</h3>
+  <?php if ($link):
+    $url = link_url($cod);
+    $msg = mensagem_whatsapp_arquivos($a, $itens, $url, $link['vence_em']);
+    $cli = clinica_por_id((int)$a['clinica_id']);
+    $telDent = '';
+    if ($a['dentista_id']) { $st = db()->prepare('SELECT telefone FROM dentistas WHERE id = ?'); $st->execute([$a['dentista_id']]); $telDent = (string)$st->fetchColumn(); } ?>
+  <div class="arq-link" id="arq-link">
+    <input type="text" readonly value="<?= h($url) ?>" id="arq-url" aria-label="Link de download">
+    <button type="button" class="btn btn--gold" data-copiar="arq-url">Copiar</button>
+    <?php if ($cli && $cli['telefone'] !== ''): ?><a class="btn btn--line btn--wa" target="_blank" rel="noopener" id="wa-clinica" href="<?= h(whatsapp_link($cli['telefone'], $msg)) ?>">WhatsApp da clínica</a><?php endif; ?>
+    <?php if ($telDent !== ''): ?><a class="btn btn--line btn--wa" target="_blank" rel="noopener" id="wa-dentista" href="<?= h(whatsapp_link($telDent, $msg)) ?>">WhatsApp do dentista</a><?php endif; ?>
+  </div>
+  <p class="dica">Vale até <?= h(data_br($link['vence_em'])) ?>. Por segurança o link só aparece completo nesta sessão; depois, gere um novo.</p>
+  <details class="arq-msg"><summary>Ver a mensagem</summary><pre><?= h($msg) ?></pre></details>
+  <?php endif; ?>
+  <form method="post" action="<?= $acoes ?>" class="acoes"><?= $form('gerar_link') ?>
+    <button type="submit" class="btn <?= $link ? 'btn--line' : 'btn--gold' ?>" id="gerar-link"<?= $arquivos ? '' : ' disabled' ?>><?= $link ? 'Gerar novo link' : 'Gerar link de download' ?></button>
+    <?php if (!$arquivos): ?><span class="dica">Envie os arquivos primeiro.</span><?php elseif ($a['status'] === 'realizado'): ?><span class="dica">O atendimento passa para "Arquivos enviados".</span><?php endif; ?>
+  </form>
+  <?php if ($links): ?>
+  <div class="tabela-wrap"><table class="tabela tabela--links"><thead><tr><th>Criado</th><th>Por</th><th>Vale até</th><th>Situação</th><th class="num">Downloads</th><th></th></tr></thead><tbody>
+  <?php foreach ($links as $l):
+    $sit = $l['cancelado_em'] !== null ? 'cancelado' : ($l['vence_em'] < agora() ? 'vencido' : 'ativo'); ?>
+    <tr><td><?= h(date('d/m/Y H:i', strtotime($l['criado_em']))) ?></td><td><?= h($l['admin_nome'] ?? '—') ?></td><td><?= h(data_br($l['vence_em'])) ?></td>
+      <td><span class="status status--<?= $sit === 'ativo' ? 'ok' : 'cancelado' ?>"><?= $sit ?></span></td><td class="num"><?= (int)$l['n_downloads'] ?></td>
+      <td><?php if ($sit === 'ativo'): ?><form method="post" action="<?= $acoes ?>" class="confirmar" data-pergunta="Cancelar este link? Quem tiver o link não conseguirá mais baixar."><?= $form('cancelar_link', '<input type="hidden" name="link" value="' . (int)$l['id'] . '">') ?>
+        <button type="submit" class="btn btn--line btn--sm">Cancelar link</button></form><?php endif; ?></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+  <?php if ($downloads): ?>
+  <details class="arq-downloads"><summary>Downloads (<?= count($downloads) ?>)</summary><ul>
+    <?php foreach ($downloads as $d): ?><li><?= h(date('d/m/Y H:i', strtotime($d['criado_em']))) ?> · <?= h($d['nome']) ?> · IP <?= h($d['ip']) ?></li><?php endforeach; ?>
+  </ul></details><?php endif; ?>
+</section>
+<?php }
+
 // ---------- Novo / converter orçamento ----------
 if (isset($_GET['novo']) || $orcId) {
     $previa = null; $o = null;
@@ -95,7 +161,7 @@ if (isset($_GET['novo']) || $orcId) {
         $previa = orcamento_previa_conversao($o);
     }
     $base = $previa ? ['valor_centavos' => $previa['valor'], 'obs' => $previa['obs'], 'data_hora' => $previa['data_desejada'] ? $previa['data_desejada'] . ' 09:00' : '']
-                    : ['clinica_id' => (int)($_GET['clinica'] ?? 0) ?: ''];
+                    : ['clinica_id' => (int)($_GET['clinica'] ?? 0) ?: '', 'data_hora' => data_hora_normalizar($_GET['data'] ?? '') ?? ''];
     painel_inicio($o ? 'Converter ' . $o['numero'] : 'Novo atendimento', $admin); ?>
 <p><a href="<?= $o ? 'orcamentos.php?id=' . (int)$o['id'] : 'atendimentos.php' ?>">← <?= $o ? 'Orçamento ' . h($o['numero']) : 'Atendimentos' ?></a></p>
 <h1><?= $o ? 'Converter o orçamento ' . h($o['numero']) . ' em atendimento' : 'Novo atendimento' ?></h1>
@@ -132,6 +198,7 @@ if ($id) {
 <h1>Atendimento <?= h($a['numero']) ?> <span class="status status--<?= h($a['status']) ?>"><?= h(ATD_STATUS[$a['status']] ?? $a['status']) ?></span></h1>
 <?= isset($MSG[$_GET['ok'] ?? '']) ? aviso($MSG[$_GET['ok']], 'ok') : '' ?>
 <?= $erros ? aviso(implode("\n", $erros)) : '' ?>
+<?= ($_GET['erro'] ?? '') === 'link' ? aviso('Envie pelo menos um arquivo antes de gerar o link.') : '' ?>
 <?= $outra ? '<p class="aviso aviso--marca" role="status">' . $outra . ' implante(s) com componente de outra marca: confirmar com a clínica antes do escaneamento.</p>' : '' ?>
 <div class="grade2">
 <section class="cartao">
@@ -180,6 +247,7 @@ if ($id) {
       <td><?= h($it['tibase'] ?: '—') ?><?= (int)$it['mesma_marca'] ? '' : '<br><span class="alerta-marca">outra marca: confirmar com a clínica</span>' ?></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
+<?php cartao_arquivos($a, $itens); ?>
 <details class="cartao" id="editar"<?= $erroEditar ? ' open' : '' ?>>
   <summary><h2>Editar atendimento</h2></summary>
   <?php form_atendimento('editar', $a, $itens, $erroEditar, $MARCAS, $CONEXOES); ?>

@@ -188,6 +188,37 @@ function db_migrar_gestao(PDO $pdo): void {
         criado_em TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS eventos_atendimento ON atendimento_eventos(atendimento_id);
+    CREATE TABLE IF NOT EXISTS arquivos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        atendimento_id INTEGER NOT NULL REFERENCES atendimentos(id),
+        nome TEXT NOT NULL,
+        caminho TEXT NOT NULL,
+        tamanho INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        admin_id INTEGER REFERENCES admins(id),
+        criado_em TEXT NOT NULL,
+        apagar_em TEXT NOT NULL,
+        apagado_em TEXT
+    );
+    CREATE INDEX IF NOT EXISTS arquivos_atendimento ON arquivos(atendimento_id);
+    CREATE TABLE IF NOT EXISTS links_download (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        atendimento_id INTEGER NOT NULL REFERENCES atendimentos(id),
+        codigo_hash TEXT NOT NULL UNIQUE,
+        admin_id INTEGER REFERENCES admins(id),
+        criado_em TEXT NOT NULL,
+        vence_em TEXT NOT NULL,
+        cancelado_em TEXT
+    );
+    CREATE INDEX IF NOT EXISTS links_atendimento ON links_download(atendimento_id);
+    CREATE TABLE IF NOT EXISTS downloads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        arquivo_id INTEGER NOT NULL REFERENCES arquivos(id),
+        link_id INTEGER REFERENCES links_download(id),
+        ip TEXT NOT NULL DEFAULT '',
+        criado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS downloads_arquivo ON downloads(arquivo_id);
     ");
 }
 
