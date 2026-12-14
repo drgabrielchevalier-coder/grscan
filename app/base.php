@@ -364,6 +364,36 @@ function db_migrar_gestao(PDO $pdo): void {
         usado_em TEXT,
         criado_em TEXT NOT NULL
     )");
+    // IA de resposta no WhatsApp (atendente virtual): configuração, uso e estado por conversa
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ia_config (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        chave_cifrada TEXT NOT NULL DEFAULT '',
+        chave_fim TEXT NOT NULL DEFAULT '',
+        modelo TEXT NOT NULL DEFAULT '',
+        ligado INTEGER NOT NULL DEFAULT 0,
+        nome TEXT NOT NULL DEFAULT 'Ana',
+        ritmo TEXT NOT NULL DEFAULT 'natural',
+        pausa_horas INTEGER NOT NULL DEFAULT 12,
+        so_fora_horario INTEGER NOT NULL DEFAULT 0,
+        instrucoes TEXT NOT NULL DEFAULT '',
+        atualizado_em TEXT NOT NULL DEFAULT ''
+    )");
+    $pdo->exec("INSERT OR IGNORE INTO ia_config (id) VALUES (1)");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ia_uso (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversa_id INTEGER,
+        resultado TEXT NOT NULL,
+        detalhe TEXT NOT NULL DEFAULT '',
+        tokens_entrada INTEGER NOT NULL DEFAULT 0,
+        tokens_saida INTEGER NOT NULL DEFAULT 0,
+        ms INTEGER NOT NULL DEFAULT 0,
+        criado_em TEXT NOT NULL
+    )");
+    $cols = array_column($pdo->query('PRAGMA table_info(wa_conversas)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    foreach (['ia_estado' => "TEXT NOT NULL DEFAULT 'ativa'", 'ia_motivo' => "TEXT NOT NULL DEFAULT ''", 'ia_pausa_ate' => "TEXT NOT NULL DEFAULT ''",
+        'ia_trava_em' => "TEXT NOT NULL DEFAULT ''", 'ia_seguidas' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $tipo)
+        if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE wa_conversas ADD COLUMN $col $tipo");
+    $cols = array_column($pdo->query('PRAGMA table_info(clinicas)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     // Clínicas: pessoa física/jurídica e endereço completo (CEP) para a nota fiscal
     foreach (['pessoa', 'cep', 'numero', 'complemento', 'bairro', 'uf'] as $col)
         if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE clinicas ADD COLUMN $col TEXT NOT NULL DEFAULT ''");
