@@ -88,10 +88,11 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.fill("[name=data_hora]", hoje() + "T09:00"); await p.fill("[name=paciente_ref]", "M.S."); await p.fill("[name=valor]", "385,00");
     await p.click("button >> text=Agendar atendimento"); await p.waitForURL(/atendimentos\.php\?id=\d+/);
     const atdUrl = p.url().replace(/[&#].*$/, "");
-    ok("ficha: cartão Cobrança com o botão", await p.isVisible("#atd-cobrar"));
+    ok("ficha: cartão Cobrança com os botões gerar e já recebi", await p.isVisible("#atd-cobrar") && await p.isVisible("#atd-recebido"));
     await p.click("#atd-cobrar"); await p.waitForURL(/cobrancas\.php\?atendimento=/);
     ok("nova cobrança: valor do atendimento já preenchido", (await p.inputValue("#form-cobranca [name=valor]")) === "385,00");
-    await p.click("#form-cobranca button"); await p.waitForURL(/cobrancas\.php\?id=\d+/);
+    await p.dblclick("#form-cobranca button"); await p.waitForURL(/cobrancas\.php\?id=\d+/); await p.waitForLoadState();
+    ok("clique duplo em Gerar cobrança: só uma cobrança no Asaas", Object.keys(estado().payments).length === 1, Object.keys(estado().payments).length);
     const cobUrl = p.url().replace(/[&#].*$/, "");
     ok("cobrança: criada com link de pagamento", (await p.textContent("main")).includes("Cobrança criada") && (await p.getAttribute("#cob-link", "href")).startsWith("https://"));
     ok("cobrança: QR Code Pix e copia e cola", (await p.getAttribute("#cob-qr", "src")).startsWith("data:image/png;base64,") && (await p.inputValue("#cob-pix")).startsWith("000201"));
@@ -114,6 +115,18 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.goto(BASE + "/admin/cobrancas.php");
     ok("lista: resumo mostra o recebido no mês", (await p.textContent(".cob-resumo")).includes("385,00"));
     ok("lista: cobrança com link da NF", (await p.textContent("#tabela-cobrancas")).includes("NF 000123"));
+
+    // Pagamento recebido fora do Asaas → registrar e emitir a nota
+    await p.goto(BASE + "/admin/cobrancas.php?recebido=1#recebido");
+    ok("recebido por fora: formulário aberto", await p.isVisible("#form-recebido"));
+    await p.selectOption("#form-recebido [name=clinica_id]", { label: "Clínica Sorriso" });
+    await p.fill("#form-recebido [name=valor]", "250,00");
+    const nPay = Object.keys(estado().payments).length;
+    await p.click("#recebido-salvar"); await p.waitForURL(/ok=recebido_nf/);
+    ok("recebido por fora: registrado e nota emitida", (await p.textContent("#cob-nf")).includes("000123") && (await p.textContent("main")).includes("Recebido fora do Asaas"), await p.textContent("main"));
+    ok("recebido por fora: nada cobrado no Asaas, nota em nome do cliente", Object.keys(estado().payments).length === nPay && Object.values(estado().invoices).some((i) => i.customer && i.value === 250));
+    await foto("asaas-recebido");
+    await p.goto(BASE + "/admin/cobrancas.php");
 
     // Assinatura mensal
     await p.click("#aba-assinaturas"); await p.waitForURL(/ver=assinaturas/);

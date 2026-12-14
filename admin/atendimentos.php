@@ -129,12 +129,17 @@ function cartao_arquivos(array $a, array $itens): void {
   <div class="arq-link" id="arq-link">
     <input type="text" readonly value="<?= h($url) ?>" id="arq-url" aria-label="Link de download">
     <button type="button" class="btn btn--gold" data-copiar="arq-url">Copiar</button>
-    <?php if (wa_configurado()): foreach (['dentista' => $telDent, 'clinica' => $cli['telefone'] ?? ''] as $quem => $tel) if ($tel !== ''): ?>
-    <form method="post" action="whatsapp.php"><?= csrf_campo() ?><input type="hidden" name="acao" value="gatilho"><input type="hidden" name="gatilho" value="arquivos"><input type="hidden" name="atendimento" value="<?= $id ?>"><input type="hidden" name="destino" value="<?= $quem ?>">
-      <button class="btn btn--gold btn--wa-api" id="wa-api-<?= $quem ?>">Enviar ao <?= $quem === 'dentista' ? 'dentista' : 'WhatsApp da clínica' ?> (direto)</button></form>
-    <?php endif; endif; ?>
-    <?php if ($cli && $cli['telefone'] !== ''): ?><a class="btn btn--line btn--wa" target="_blank" rel="noopener" id="wa-clinica" href="<?= h(whatsapp_link($cli['telefone'], $msg)) ?>">WhatsApp da clínica</a><?php endif; ?>
-    <?php if ($telDent !== ''): ?><a class="btn btn--line btn--wa" target="_blank" rel="noopener" id="wa-dentista" href="<?= h(whatsapp_link($telDent, $msg)) ?>">WhatsApp do dentista</a><?php endif; ?>
+    <?php
+    $dest = [];
+    if ($telDent !== '') $dest['dentista'] = ['Dentista', $telDent];
+    if (($cli['telefone'] ?? '') !== '' && wa_numero($cli['telefone']) !== wa_numero($telDent)) $dest['clinica'] = ['Clínica', $cli['telefone']];
+    if ($dest && wa_configurado()): ?>
+    <form method="post" action="whatsapp.php" class="arq-wa" id="arq-wa"><?= csrf_campo() ?><input type="hidden" name="acao" value="gatilho"><input type="hidden" name="gatilho" value="arquivos"><input type="hidden" name="atendimento" value="<?= $id ?>">
+      <select name="destino" aria-label="Enviar para"><?php foreach ($dest as $k => [$n, $t]): ?><option value="<?= $k ?>"><?= $n ?> · <?= h(telefone_formatado(wa_numero($t))) ?></option><?php endforeach; ?></select>
+      <button class="btn btn--gold btn--wa-api" id="wa-enviar-arquivos">Enviar pelo WhatsApp</button></form>
+    <?php elseif ($dest): foreach ($dest as $k => [$n, $t]): ?>
+    <a class="btn btn--line btn--wa" target="_blank" rel="noopener" id="wa-<?= $k ?>" href="<?= h(whatsapp_link($t, $msg)) ?>">Abrir no WhatsApp · <?= $n ?></a>
+    <?php endforeach; endif; ?>
   </div>
   <p class="dica">Vale até <?= h(data_br($link['vence_em'])) ?>. Por segurança o link só aparece completo nesta sessão; depois, gere um novo.</p>
   <details class="arq-msg"><summary>Ver a mensagem</summary><pre><?= h($msg) ?></pre></details>
@@ -170,12 +175,17 @@ function cartao_cobranca(array $a): void {
     <thead><tr><th>Vencimento</th><th>Valor</th><th>Situação</th><th>Nota</th></tr></thead><tbody>
     <?php foreach ($lista as $c): ?><tr><td><a href="cobrancas.php?id=<?= (int)$c['id'] ?>"><?= h(date('d/m/Y', strtotime($c['vencimento']))) ?></a></td>
       <td class="nowrap"><?= h(brl_painel((int)$c['valor_centavos'])) ?></td><td><?= h(ASAAS_STATUS[$c['status']] ?? $c['status']) ?></td>
-      <td><?= $c['nf_pdf'] !== '' ? '<a href="' . h($c['nf_pdf']) . '" target="_blank" rel="noopener">NF ' . h($c['nf_numero']) . '</a>' : h(ASAAS_NF_STATUS[$c['nf_status']] ?? '') ?></td></tr>
+      <td><?php if ($c['nf_pdf'] !== ''): ?><a href="<?= h($c['nf_pdf']) ?>" target="_blank" rel="noopener">NF <?= h($c['nf_numero']) ?></a>
+        <?php elseif (in_array($c['status'], ASAAS_PAGOS, true) && ($c['nf_id'] === '' || in_array($c['nf_status'], ['ERROR', 'CANCELED'], true)) && asaas_configurado()): ?>
+        <form method="post" action="cobrancas.php"><?= csrf_campo() ?><input type="hidden" name="acao" value="nf"><input type="hidden" name="cobranca" value="<?= (int)$c['id'] ?>"><button class="btn btn--line btn--sm" data-atd-nf="<?= (int)$c['id'] ?>">Emitir nota</button></form>
+        <?php else: ?><?= h(ASAAS_NF_STATUS[$c['nf_status']] ?? '') ?><?php endif; ?></td></tr>
     <?php endforeach; ?></tbody></table></div><?php endif; ?>
   <?php if ($a['status'] === 'cancelado'): ?><p class="vazio">Atendimento cancelado.</p>
   <?php elseif (!asaas_configurado()): ?><p class="vazio">O Asaas ainda não está configurado (Sistema → Asaas).</p>
-  <?php elseif (!$aberta): ?><a class="btn btn--gold" id="atd-cobrar" href="cobrancas.php?atendimento=<?= (int)$a['id'] ?>#nova">Gerar cobrança (Pix, boleto ou cartão)</a>
-    <p class="dica">O valor do atendimento já vem preenchido. Gerar passa o atendimento a "Faturado"; o pagamento confirmado passa a "Pago" e emite a nota.</p><?php endif; ?>
+  <?php elseif (!$aberta): ?><div class="acoes">
+    <a class="btn btn--gold" id="atd-cobrar" href="cobrancas.php?atendimento=<?= (int)$a['id'] ?>#nova">Gerar cobrança (Pix, boleto ou cartão)</a>
+    <a class="btn btn--line" id="atd-recebido" href="cobrancas.php?atendimento=<?= (int)$a['id'] ?>&amp;recebido=1#recebido">Já recebi por fora · emitir nota</a></div>
+    <p class="dica">Gerar cobrança passa o atendimento a "Faturado"; o pagamento confirmado passa a "Pago" e emite a nota. Se a clínica já pagou por fora (dinheiro, Pix direto, transferência), registre o recebimento e a nota sai na hora.</p><?php endif; ?>
 </section>
 <?php }
 

@@ -83,7 +83,8 @@ if (preg_match('~^/subscriptions/([\w-]+)(/payments)?$~', $path, $m)) {
     }
 }
 if ($path === '/invoices' && $metodo === 'POST') {
-    if (!isset($e['payments'][$corpo['payment'] ?? ''])) $erro(400, 'Cobrança inexistente');
+    if (isset($corpo['customer'])) { if (!isset($e['customers'][$corpo['customer']])) $erro(400, 'Cliente inexistente'); }
+    elseif (!isset($e['payments'][$corpo['payment'] ?? ''])) $erro(400, 'Cobrança inexistente');
     if (empty($corpo['municipalServiceCode']) && empty($corpo['municipalServiceId'])) $erro(400, 'Informe o serviço municipal');
     $id = $novoId('inv'); $e['invoices'][$id] = ['object' => 'invoice', 'id' => $id, 'status' => 'SCHEDULED'] + $corpo; $ok($e['invoices'][$id]);
 }

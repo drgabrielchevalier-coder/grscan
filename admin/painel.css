@@ -407,9 +407,11 @@ input, select, textarea { background: #fff; }
 .cob-resumo small { color: var(--soft); }
 .cob-resumo b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 .cob-vencido { color: var(--danger); }
-#nova > details > summary { display: inline-flex; list-style: none; cursor: pointer; }
-#nova > details > summary::-webkit-details-marker { display: none; }
-#nova > details[open] > summary { margin-bottom: 14px; }
+#nova > details > summary, #recebido > details > summary { display: inline-flex; list-style: none; cursor: pointer; }
+#nova > details > summary::-webkit-details-marker, #recebido > details > summary::-webkit-details-marker { display: none; }
+#nova > details[open] > summary, #recebido > details[open] > summary { margin-bottom: 14px; }
+#recebido > details > p.dica { margin-top: 10px; }
+.arq-wa { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
 .cob-qr { width: 220px; height: 220px; background: #fff; padding: 8px; border: 1px solid var(--line); border-radius: 10px; image-rendering: pixelated; display: block; margin-bottom: 10px; }
 .cob-pix { width: 100%; font-family: ui-monospace, monospace; font-size: .82em; word-break: break-all; }
 .cob-mais { margin-top: 14px; }

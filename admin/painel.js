@@ -216,3 +216,27 @@ document.querySelectorAll("[data-copiar]").forEach(function (b) {
     });
   });
 })();
+
+/* Clique duplo: depois de enviar um formulário (POST), o botão fica travado por 10 s e um segundo envio é ignorado.
+   O servidor também recusa a mesma cobrança ou mensagem repetida em 30 s. */
+(function () {
+  var TRAVA = 10000;
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (e.defaultPrevented || !f || (f.getAttribute("method") || "").toLowerCase() !== "post" || f.target === "_blank") return;
+    var agora = Date.now(), ultimo = +(f.getAttribute("data-enviado-em") || 0);
+    if (agora - ultimo < TRAVA) { e.preventDefault(); return; }
+    f.setAttribute("data-enviado-em", String(agora));
+    var b = e.submitter || f.querySelector("button:not([type=button]), input[type=submit]");
+    if (!b) return;
+    var rotulo = b.textContent;
+    setTimeout(function () { b.disabled = true; b.setAttribute("aria-busy", "true"); if (b.tagName === "BUTTON") b.textContent = "Enviando…"; }, 0);
+    setTimeout(function () { b.disabled = false; b.removeAttribute("aria-busy"); if (b.tagName === "BUTTON") b.textContent = rotulo; f.removeAttribute("data-enviado-em"); }, TRAVA);
+  });
+  // Voltar pelo navegador (página restaurada do cache): destrava tudo
+  window.addEventListener("pageshow", function (ev) {
+    if (!ev.persisted) return;
+    document.querySelectorAll("form[data-enviado-em]").forEach(function (f) { f.removeAttribute("data-enviado-em"); });
+    document.querySelectorAll("button[aria-busy]").forEach(function (b) { b.disabled = false; b.removeAttribute("aria-busy"); });
+  });
+})();
