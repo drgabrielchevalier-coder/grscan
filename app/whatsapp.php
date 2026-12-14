@@ -329,12 +329,21 @@ function wa_tentar_envio(int $msgId): array {
 }
 
 /* Registra e envia texto. Devolve [id da mensagem, erro|null] */
+/* Proteção contra clique duplo: a mesma mensagem para o mesmo número há menos de WA_REPETICAO_SEG segundos */
+const WA_REPETICAO_SEG = 30;
+function wa_repetida(int $conversaId, string $texto, string $arquivo = ''): bool {
+    $st = db()->prepare("SELECT 1 FROM wa_mensagens WHERE conversa_id = ? AND direcao = 'saida' AND texto = ? AND arquivo_nome = ? AND criado_em >= ? LIMIT 1");
+    $st->execute([$conversaId, $texto, $arquivo, date('Y-m-d H:i:s', time() - WA_REPETICAO_SEG)]);
+    return (bool)$st->fetchColumn();
+}
+
 function wa_enviar_texto(string $numero, string $texto, array $meta = []): array {
     $numero = wa_numero($numero);
     $texto = trim($texto);
     if (strlen($numero) < 12) return [null, 'Número de WhatsApp inválido.'];
     if ($texto === '') return [null, 'Escreva a mensagem.'];
     $c = wa_conversa($numero);
+    if (wa_repetida((int)$c['id'], mb_substr($texto, 0, 4000))) return [null, 'Esta mesma mensagem acabou de ser enviada para este número. Aguarde ' . WA_REPETICAO_SEG . ' segundos para repetir.'];
     $id = wa_registrar((int)$c['id'], ['direcao' => 'saida', 'texto' => mb_substr($texto, 0, 4000)] + $meta);
     [, $e] = wa_tentar_envio($id);
     return [$id, $e];
@@ -353,6 +362,7 @@ function wa_enviar_arquivo(string $numero, string $caminho, string $nome, string
     $mime = $mimes[$ext] ?? 'application/octet-stream';
     $tipo = str_starts_with($mime, 'image/') ? 'imagem' : 'documento';
     $c = wa_conversa($numero);
+    if (wa_repetida((int)$c['id'], trim($legenda), $nome)) return [null, 'Este mesmo arquivo acabou de ser enviado para este número. Aguarde ' . WA_REPETICAO_SEG . ' segundos para repetir.'];
     $id = wa_registrar((int)$c['id'], ['direcao' => 'saida', 'tipo' => $tipo, 'texto' => trim($legenda), 'arquivo_nome' => $nome, 'status' => 'enviando'] + $meta);
     $r = wa_http('POST', '/message/sendMedia/' . rawurlencode(wa_cfg()['instancia']), ['number' => $numero, 'mediatype' => $tipo === 'imagem' ? 'image' : 'document',
         'mimetype' => $mime, 'caption' => trim($legenda), 'media' => base64_encode((string)file_get_contents($caminho)), 'fileName' => $nome], 120);

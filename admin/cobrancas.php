@@ -28,12 +28,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $cid = (int)($_POST['cobranca'] ?? 0);
     $vai = function (string $o, int $para = 0, string $extra = '') { header('Location: cobrancas.php?' . ($para ? 'id=' . $para . '&' : '') . 'ok=' . $o . $extra, true, 303); exit; };
     if ($acao === 'nova') {
-        [$novo, $erro] = cobranca_criar($_POST, $aid);
+        [$novo, $erro, $repetida] = cobranca_criar($_POST, $aid) + [2 => false];
+        if ($novo && $repetida) $vai('repetida', (int)$novo);
         if ($novo) {
             $q = '';
             if (!empty($_POST['enviar_whatsapp'])) { [$env, $av] = cobranca_whatsapp((int)$novo, 'cobranca', $aid); $q = $env ? '&wa=1' : '&wa=0'; }
             $vai('criada', (int)$novo, $q);
         }
+    } elseif ($acao === 'recebido') {
+        [$novo, $erro, $avNf, $repetida] = cobranca_registrar_recebida($_POST, $aid) + [3 => false];
+        if ($novo && $repetida) $vai('repetida', (int)$novo);
+        if ($novo) $vai($avNf === null && !empty($_POST['emitir_nf']) ? 'recebido_nf' : 'recebido', (int)$novo, $avNf !== null ? '&nf_erro=' . rawurlencode($avNf) : '');
     } elseif ($acao === 'whatsapp' || $acao === 'whatsapp_nf') {
         [$env, $av, $reserva] = cobranca_whatsapp($cid, $acao === 'whatsapp_nf' ? 'nf' : 'cobranca', $aid);
         if ($env) $vai('whatsapp', $cid);
@@ -58,8 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else $vai('assinatura_cancelada', 0, '&ver=assinaturas#assinaturas');
     }
 }
-$MSG = ['criada' => 'Cobrança criada no Asaas.', 'whatsapp' => 'Enviada pelo WhatsApp.', 'atualizada' => 'Situação atualizada pelo Asaas.', 'cancelada' => 'Cobrança cancelada.',
-    'recebida' => 'Recebimento por fora registrado.', 'nf' => 'Nota fiscal pedida ao Asaas.', 'assinatura' => 'Assinatura criada no Asaas. A primeira mensalidade já está na lista.',
+$MSG = ['criada' => 'Cobrança criada no Asaas.', 'repetida' => 'Esta cobrança acabou de ser criada (clique repetido): nada foi gerado nem enviado de novo.', 'whatsapp' => 'Enviada pelo WhatsApp.', 'atualizada' => 'Situação atualizada pelo Asaas.', 'cancelada' => 'Cobrança cancelada.',
+    'recebida' => 'Recebimento por fora registrado.', 'recebido' => 'Recebimento registrado (fora do Asaas).', 'recebido_nf' => 'Recebimento registrado e nota fiscal pedida ao Asaas.', 'nf' => 'Nota fiscal pedida ao Asaas.', 'assinatura' => 'Assinatura criada no Asaas. A primeira mensalidade já está na lista.',
     'assinatura_valor' => 'Valor da assinatura alterado (vale também para a mensalidade em aberto).', 'assinatura_cancelada' => 'Assinatura cancelada no Asaas.'];
 $clinicas = clinicas_listar('', true);
 
@@ -73,6 +78,7 @@ if ($id) {
 <h1><?= h(brl_painel((int)$c['valor_centavos'])) ?> · <?= h($c['clinica_nome']) ?> <?= cob_status($c) ?></h1>
 <?= isset($MSG[$ok]) ? aviso($MSG[$ok] . (isset($_GET['wa']) ? ($_GET['wa'] === '1' ? ' Enviada também pelo WhatsApp.' : ' O WhatsApp não foi enviado: use o botão abaixo.') : ''), 'ok') : '' ?>
 <?php foreach ($erro as $e) echo aviso($e); ?>
+<?php if (!empty($_GET['nf_erro'])) echo aviso('A nota não foi emitida: ' . mb_substr((string)$_GET['nf_erro'], 0, 300) . ' Corrija e use "Emitir nota fiscal".', 'alerta'); ?>
 <?php if ($reserva !== ''): ?><p class="aviso aviso--alerta"><a class="btn btn--line btn--sm" id="cob-wa-reserva" href="<?= h($reserva) ?>" target="_blank" rel="noopener">Enviar pelo meu WhatsApp</a> (abre a conversa com a mensagem pronta)</p><?php endif; ?>
 <div class="grade2">
 <section class="cartao">
@@ -81,8 +87,9 @@ if ($id) {
     <dt>Referente a</dt><dd><?= h($c['descricao']) ?></dd>
     <?php if ($c['atendimento_id']): ?><dt>Atendimento</dt><dd><a href="atendimentos.php?id=<?= (int)$c['atendimento_id'] ?>"><?= h($c['atendimento_numero']) ?></a></dd><?php endif; ?>
     <?php if ($c['assinatura_id']): ?><dt>Origem</dt><dd>Mensalidade da assinatura</dd><?php endif; ?>
-    <dt>Vencimento</dt><dd><?= h(date('d/m/Y', strtotime($c['vencimento']))) ?></dd>
+    <?php if ($c['asaas_id']): ?><dt>Vencimento</dt><dd><?= h(date('d/m/Y', strtotime($c['vencimento']))) ?></dd>
     <dt>Forma</dt><dd><?= h(ASAAS_FORMAS[$c['forma']] ?? $c['forma']) ?></dd>
+    <?php else: ?><dt>Forma</dt><dd>Recebido fora do Asaas</dd><?php endif; ?>
     <?php if ($c['pago_em']): ?><dt>Pago em</dt><dd><?= h(date('d/m/Y', strtotime($c['pago_em']))) ?></dd><?php endif; ?>
     <dt>Nota fiscal</dt><dd id="cob-nf"><?= cob_nf($c) ?: '—' ?><?= $c['nf_erro'] !== '' ? ' <small class="dica">(' . h($c['nf_erro']) . ')</small>' : '' ?></dd>
     <?php if ($c['wa_enviado_em']): ?><dt>WhatsApp</dt><dd>enviada em <?= h(date('d/m/Y H:i', strtotime($c['wa_enviado_em']))) ?></dd><?php endif; ?>
@@ -92,7 +99,7 @@ if ($id) {
     <?php if ($c['boleto_url']): ?><a class="btn btn--line" href="<?= h($c['boleto_url']) ?>" target="_blank" rel="noopener">Boleto (PDF)</a><?php endif; ?>
     <?php if ($aberta): ?><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="whatsapp"><input type="hidden" name="cobranca" value="<?= $id ?>"><button class="btn btn--line" id="cob-whatsapp"><?= $c['wa_enviado_em'] ? 'Reenviar' : 'Enviar' ?> no WhatsApp</button></form><?php endif; ?>
     <?php if ($c['nf_status'] === 'AUTHORIZED'): ?><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="whatsapp_nf"><input type="hidden" name="cobranca" value="<?= $id ?>"><button class="btn btn--line">Enviar a nota no WhatsApp</button></form><?php endif; ?>
-    <form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="atualizar"><input type="hidden" name="cobranca" value="<?= $id ?>"><button class="btn btn--line">Atualizar situação</button></form>
+    <?php if ($c['asaas_id']): ?><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="atualizar"><input type="hidden" name="cobranca" value="<?= $id ?>"><button class="btn btn--line">Atualizar situação</button></form><?php endif; ?>
     <?php if (in_array($c['status'], ASAAS_PAGOS, true) && ($c['nf_id'] === '' || in_array($c['nf_status'], ['ERROR', 'CANCELED'], true))): ?><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="nf"><input type="hidden" name="cobranca" value="<?= $id ?>"><button class="btn btn--line" id="cob-nf-emitir">Emitir nota fiscal</button></form><?php endif; ?>
   </div>
   <?php if ($aberta): ?>
@@ -110,6 +117,7 @@ if ($id) {
     <label class="dica">Pix copia e cola<textarea readonly rows="4" id="cob-pix" class="cob-pix"><?= h($pix['copia_cola']) ?></textarea></label>
     <button type="button" class="btn btn--line btn--sm" data-copiar="cob-pix">Copiar código</button>
   <?php elseif ($aberta && $c['forma'] === 'CREDIT_CARD'): ?><p class="vazio">Cobrança no cartão: o cliente paga pelo link.</p>
+  <?php elseif (!$c['asaas_id']): ?><p class="vazio">Recebido fora do Asaas: não há Pix.</p>
   <?php elseif ($aberta): ?><p class="vazio">O Asaas não devolveu o QR Code agora. Confira se a conta tem chave Pix cadastrada.</p>
   <?php else: ?><p class="vazio">Sem Pix: a cobrança não está em aberto.</p><?php endif; ?>
 </section>
@@ -166,7 +174,7 @@ painel_inicio('Cobranças', $admin); ?>
 </section>
 <?php else: $lista = cobrancas_listar($f); ?>
 <section class="cartao" id="nova">
-  <details<?= $novaAtd || ($_POST['acao'] ?? '') === 'nova' ? ' open' : '' ?>><summary class="btn btn--gold" id="cob-nova">+ Nova cobrança</summary>
+  <details<?= ($novaAtd && empty($_GET['recebido'])) || ($_POST['acao'] ?? '') === 'nova' ? ' open' : '' ?>><summary class="btn btn--gold" id="cob-nova">+ Nova cobrança</summary>
   <form method="post" class="form form--grade" id="form-cobranca"><?= csrf_campo() ?><input type="hidden" name="acao" value="nova">
     <?php $selCli = (int)($_POST['clinica_id'] ?? ($novaAtd['clinica_id'] ?? 0)); ?>
     <label>Clínica<select name="clinica_id" required><option value="">—</option><?php foreach ($clinicas as $cl): ?><option value="<?= (int)$cl['id'] ?>"<?= $selCli === (int)$cl['id'] ? ' selected' : '' ?>><?= h($cl['nome']) ?></option><?php endforeach; ?></select></label>
@@ -177,6 +185,20 @@ painel_inicio('Cobranças', $admin); ?>
     <label class="largo">Descrição<input name="descricao" maxlength="200" placeholder="<?= h($novaAtd ? 'Escaneamento intraoral iTero ' . $novaAtd['numero'] : 'Escaneamento intraoral iTero') ?>" value="<?= h($_POST['descricao'] ?? '') ?>"></label>
     <label class="check largo"><input type="checkbox" name="enviar_whatsapp" value="1"<?= wa_configurado() ? ' checked' : '' ?>> Enviar pelo WhatsApp da GR Scan agora (link e QR Code Pix)</label>
     <div class="acoes largo"><button class="btn btn--gold"<?= asaas_configurado() ? '' : ' disabled' ?>>Gerar cobrança</button></div>
+  </form></details>
+</section>
+<section class="cartao" id="recebido">
+  <details<?= !empty($_GET['recebido']) || ($_POST['acao'] ?? '') === 'recebido' ? ' open' : '' ?>><summary class="btn btn--line" id="cob-recebido">Já recebi por fora · registrar e emitir nota</summary>
+  <p class="dica">Para pagamento feito fora do Asaas (dinheiro, Pix direto na conta, transferência). Nada é cobrado da clínica: o recebimento fica registrado e a nota fiscal sai pelo Asaas em nome da clínica.</p>
+  <form method="post" class="form form--grade" id="form-recebido"><?= csrf_campo() ?><input type="hidden" name="acao" value="recebido">
+    <?php $selCli = (int)($_POST['clinica_id'] ?? ($novaAtd['clinica_id'] ?? 0)); ?>
+    <label>Clínica<select name="clinica_id" required><option value="">—</option><?php foreach ($clinicas as $cl): ?><option value="<?= (int)$cl['id'] ?>"<?= $selCli === (int)$cl['id'] ? ' selected' : '' ?>><?= h($cl['nome']) ?></option><?php endforeach; ?></select></label>
+    <?php if ($novaAtd): ?><input type="hidden" name="atendimento_id" value="<?= (int)$novaAtd['id'] ?>"><label>Atendimento<input value="<?= h($novaAtd['numero']) ?>" readonly></label><?php endif; ?>
+    <label>Valor recebido (R$)<input name="valor" inputmode="decimal" required placeholder="385,00" value="<?= h($_POST['valor'] ?? ($novaAtd && $novaAtd['valor_centavos'] !== null ? number_format((int)$novaAtd['valor_centavos'] / 100, 2, ',', '.') : '')) ?>"></label>
+    <label>Recebido em<input name="pago_em" type="date" required max="<?= date('Y-m-d') ?>" value="<?= h($_POST['pago_em'] ?? date('Y-m-d')) ?>"></label>
+    <label class="largo">Descrição (vai na nota)<input name="descricao" maxlength="200" placeholder="<?= h($novaAtd ? 'Escaneamento intraoral iTero ' . $novaAtd['numero'] : 'Escaneamento intraoral iTero') ?>" value="<?= h($_POST['descricao'] ?? '') ?>"></label>
+    <label class="check largo"><input type="checkbox" name="emitir_nf" value="1"<?= ($_POST['acao'] ?? '') !== 'recebido' || !empty($_POST['emitir_nf']) ? ' checked' : '' ?>> Emitir a nota fiscal agora</label>
+    <div class="acoes largo"><button class="btn btn--gold" id="recebido-salvar"<?= asaas_configurado() ? '' : ' disabled' ?>>Registrar recebimento</button></div>
   </form></details>
 </section>
 <form method="get" class="form form--linha filtros">

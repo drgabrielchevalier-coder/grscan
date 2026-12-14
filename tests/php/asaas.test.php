@@ -95,6 +95,31 @@ afirmar(cobranca_cancelar((int)$cob, 1) !== null, 'cancelar: cobrança paga não
 $cob4 = cobranca_criar(['clinica_id' => $cid, 'valor' => '90', 'vencimento' => date('Y-m-d', strtotime('+2 days'))], 1)[0];
 afirmar(cobranca_receber_por_fora((int)$cob4, date('d/m/Y'), 1) === null && cobranca_por_id((int)$cob4)['status'] === 'RECEIVED_IN_CASH' && cobranca_por_id((int)$cob4)['nf_id'] === '', 'receber por fora: registrado no Asaas, sem nota automática');
 
+// Pagamento recebido fora do Asaas: registra e emite a nota em nome da clínica
+[$a2] = atendimento_criar(['clinica_id' => $cid, 'dentista_id' => $did, 'data_hora' => date('Y-m-d') . 'T11:00', 'paciente_ref' => 'R.T.', 'valor' => '385,00'], 1);
+db()->prepare("UPDATE atendimentos SET status = 'realizado' WHERE id = ?")->execute([$a2]);
+$nPay = count($estado()['payments']);
+afirmar(cobranca_registrar_recebida(['clinica_id' => $cid, 'valor' => '385', 'pago_em' => date('Y-m-d', strtotime('+2 days'))], 1)[0] === null, 'recebido por fora: data futura recusada');
+[$rf, $e, $avNf] = cobranca_registrar_recebida(['clinica_id' => $cid, 'atendimento_id' => $a2, 'valor' => '385,00', 'pago_em' => date('Y-m-d'), 'emitir_nf' => '1'], 1);
+$crf = cobranca_por_id((int)$rf);
+$inv = $estado()['invoices'][$crf['nf_id']] ?? [];
+afirmar($rf && !$e && $avNf === null && $crf['asaas_id'] === null && $crf['status'] === 'RECEIVED_IN_CASH' && $crf['pago_em'] === date('Y-m-d'), 'recebido por fora: registrado sem cobrança no Asaas', [$e, $avNf]);
+afirmar(count($estado()['payments']) === $nPay && ($inv['customer'] ?? '') === clinica_por_id((int)$cid)['asaas_cliente_id'] && !isset($inv['payment']) && (float)$inv['value'] === 385.0 && $crf['nf_status'] === 'AUTHORIZED', 'recebido por fora: nota emitida em nome do cliente, sem criar cobrança', $inv);
+afirmar(atendimento_por_id((int)$a2)['status'] === 'pago', 'recebido por fora: atendimento passa a Pago');
+afirmar(asaas_webhook(['id' => 'evt_rf', 'event' => 'INVOICE_AUTHORIZED', 'invoice' => ['id' => 'inv_outro', 'externalReference' => 'grscan-nf-' . $rf, 'status' => 'AUTHORIZED', 'number' => '000777']]) === 'nota:' . $rf, 'recebido por fora: webhook da nota achado pela referência');
+[$rf2, $e2, $avNf2] = cobranca_registrar_recebida(['clinica_id' => $cid, 'valor' => '90', 'pago_em' => date('Y-m-d')], 1);
+afirmar($rf2 && $avNf2 === null && cobranca_por_id((int)$rf2)['nf_id'] === '' && nf_emitir((int)$rf2, 1) === null && cobranca_por_id((int)$rf2)['nf_status'] === 'AUTHORIZED', 'recebido por fora: nota pode ser emitida depois');
+
+// Clique duplo: a mesma cobrança em menos de 30 s não é criada nem enviada de novo
+$nPay = count($estado()['payments']); $nEnv = count($envios());
+[$d1, , $rep1] = cobranca_criar(['clinica_id' => $cid, 'valor' => '77,00', 'vencimento' => date('Y-m-d', strtotime('+3 days'))], 1);
+[$d2, , $rep2] = cobranca_criar(['clinica_id' => $cid, 'valor' => '77,00', 'vencimento' => date('Y-m-d', strtotime('+3 days'))], 1);
+afirmar($d1 && $d2 === $d1 && $rep1 === false && $rep2 === true && count($estado()['payments']) === $nPay + 1, 'clique duplo: segunda cobrança igual devolve a primeira, sem criar outra no Asaas');
+[$w1] = cobranca_whatsapp((int)$d1, 'cobranca', 1); [$w2, $av2] = cobranca_whatsapp((int)$d1, 'cobranca', 1);
+afirmar($w1 && !$w2 && str_contains((string)$av2, 'acabou de ser enviad') && count($envios()) === $nEnv + 2, 'clique duplo: a mesma mensagem não sai duas vezes em 30 s', [$av2, count($envios()) - $nEnv]);
+db()->prepare("UPDATE cobrancas SET criado_em = '2026-01-01 00:00:00' WHERE id = ?")->execute([$d1]);
+afirmar(cobranca_criar(['clinica_id' => $cid, 'valor' => '77,00', 'vencimento' => date('Y-m-d', strtotime('+3 days'))], 1)[0] !== $d1, 'clique duplo: depois de 30 s uma nova cobrança igual é permitida');
+
 // Assinatura mensal de valor fixo
 afirmar(assinatura_primeiro_vencimento(10, '2026-12-05') === '2026-12-10' && assinatura_primeiro_vencimento(10, '2026-12-13') === '2027-01-10', 'assinatura: primeiro vencimento no próximo dia escolhido');
 clinica_salvar(['nome' => 'Clínica Alfa', 'razao_social' => 'Alfa Odontologia Ltda', 'documento' => '69.304.216/0001-47', 'telefone' => '21 3333-4444', 'email' => 'fin@alfa.test', 'whatsapp_consentimento' => '1'], (int)$cid, 1);

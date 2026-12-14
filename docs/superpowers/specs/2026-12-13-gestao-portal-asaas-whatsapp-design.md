@@ -190,3 +190,15 @@ painel e fica cifrada fora do Git; vai direto para produção (o ambiente é rec
   novo a nota que falhou.
 - **Tabelas:** `asaas_config`, `asaas_eventos`, `cobrancas`, `assinaturas`; coluna `clinicas.asaas_cliente_id`.
 - **Testes:** Asaas falso (`tests/asaas-falso.php`), testes PHP e de navegador.
+
+## 10. Ajustes pedidos depois da B3 (2.12)
+
+- **Nota de pagamento recebido fora do Asaas:** `cobranca_registrar_recebida()` grava uma cobrança local sem `asaas_id`
+  (status `RECEIVED_IN_CASH`, `pago_em`), passa o atendimento a "Pago" e, se pedido, chama `nf_emitir()`, que sem
+  `asaas_id` emite a nota com `customer` (cliente da clínica) em vez de `payment`. O webhook acha a nota também por
+  `externalReference = grscan-nf-ID`.
+- **WhatsApp do link de arquivos:** um seletor (Dentista · tel / Clínica · tel) e um botão "Enviar pelo WhatsApp"
+  (API); sem a API conectada, "Abrir no WhatsApp" (wa.me).
+- **Clique duplo:** `painel.js` ignora um segundo envio do mesmo formulário POST por 10 s e trava o botão; no servidor,
+  `cobranca_repetida()` devolve a cobrança igual criada há menos de 30 s (sem criar nem enviar de novo) e
+  `wa_repetida()` recusa a mesma mensagem para o mesmo número em 30 s.

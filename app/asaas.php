@@ -228,6 +228,16 @@ function cobranca_aplicar(int $id, array $p): void {
     }
 }
 
+/* Proteção contra clique duplo: mesma clínica, atendimento e valor criados há menos de 30 s → id da que já existe */
+const COBRANCA_REPETICAO_SEG = 30;
+function cobranca_repetida(int $clinicaId, $atendimentoId, int $valor): ?int {
+    $st = db()->prepare('SELECT id FROM cobrancas WHERE clinica_id = ? AND ' . ($atendimentoId ? 'atendimento_id = ?' : 'atendimento_id IS NULL') . "
+        AND valor_centavos = ? AND assinatura_id IS NULL AND status <> 'DELETED' AND criado_em >= ? ORDER BY id DESC LIMIT 1");
+    $st->execute(array_merge([$clinicaId], $atendimentoId ? [(int)$atendimentoId] : [], [$valor, date('Y-m-d H:i:s', time() - COBRANCA_REPETICAO_SEG)]));
+    $id = $st->fetchColumn();
+    return $id ? (int)$id : null;
+}
+
 /* Cria uma cobrança avulsa. $d: clinica_id, atendimento_id?, valor (texto), vencimento, forma, descricao. Devolve [id|null, erros[]]. */
 function cobranca_criar(array $d, int $adminId): array {
     $e = [];
@@ -243,6 +253,7 @@ function cobranca_criar(array $d, int $adminId): array {
     $desc = texto($d['descricao'] ?? '', 200);
     if ($desc === '') $desc = $atd ? 'Escaneamento intraoral iTero ' . $atd['numero'] : 'Escaneamento intraoral iTero';
     if ($e) return [null, $e];
+    if ($rep = cobranca_repetida((int)$cli['id'], $atd['id'] ?? null, $valor)) return [$rep, [], true];
     [$clienteId, $erro] = asaas_cliente((int)$cli['id']);
     if (!$clienteId) return [null, [$erro]];
     db()->prepare('INSERT INTO cobrancas (clinica_id, atendimento_id, descricao, valor_centavos, forma, vencimento, criado_por, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -258,7 +269,37 @@ function cobranca_criar(array $d, int $adminId): array {
         atendimento_evento((int)$atd['id'], $adminId, $atd['status'], 'faturado', 'Cobrança gerada no Asaas.');
     }
     auditar($adminId, 'cobranca_criar', ['id' => $id, 'clinica' => $cli['nome'], 'valor' => $valor]);
-    return [$id, []];
+    return [$id, [], false];
+}
+
+/* Pagamento recebido fora do Asaas (dinheiro, Pix direto, transferência): registra sem cobrar no Asaas e,
+   se pedido, emite a nota em nome da clínica. $d: clinica_id, atendimento_id?, valor, pago_em, descricao, emitir_nf.
+   Devolve [id|null, erros[], aviso da nota|null]. */
+function cobranca_registrar_recebida(array $d, int $adminId): array {
+    $e = [];
+    $cli = clinica_por_id((int)($d['clinica_id'] ?? 0));
+    if (!$cli || $cli['excluido_em'] !== null) $e[] = 'Escolha a clínica.';
+    $valor = dinheiro_para_centavos((string)($d['valor'] ?? ''));
+    if (!$valor || $valor <= 0) $e[] = 'Informe o valor recebido.';
+    $pago = asaas_data($d['pago_em'] ?? '') ?? date('Y-m-d');
+    if ($pago > date('Y-m-d')) $e[] = 'A data do recebimento não pode ser no futuro.';
+    $atd = !empty($d['atendimento_id']) ? atendimento_por_id((int)$d['atendimento_id']) : null;
+    if ($atd && $cli && (int)$atd['clinica_id'] !== (int)$cli['id']) $e[] = 'O atendimento é de outra clínica.';
+    $nf = !empty($d['emitir_nf']);
+    if ($nf && $cli && !in_array(strlen(so_digitos($cli['documento'])), [11, 14], true)) $e[] = 'Cadastre o CPF ou CNPJ da clínica para emitir a nota.';
+    $desc = texto($d['descricao'] ?? '', 200);
+    if ($desc === '') $desc = $atd ? 'Escaneamento intraoral iTero ' . $atd['numero'] : 'Escaneamento intraoral iTero';
+    if ($e) return [null, $e, null];
+    if ($rep = cobranca_repetida((int)$cli['id'], $atd['id'] ?? null, $valor)) return [$rep, [], null, true];
+    db()->prepare("INSERT INTO cobrancas (clinica_id, atendimento_id, descricao, valor_centavos, forma, vencimento, status, pago_em, criado_por, criado_em, atualizado_em)
+        VALUES (?, ?, ?, ?, 'UNDEFINED', ?, 'RECEIVED_IN_CASH', ?, ?, ?, ?)")->execute([$cli['id'], $atd['id'] ?? null, $desc, $valor, $pago, $pago, $adminId, agora(), agora()]);
+    $id = (int)db()->lastInsertId();
+    if ($atd && !in_array($atd['status'], ['pago', 'cancelado'], true)) {
+        db()->prepare("UPDATE atendimentos SET status = 'pago', atualizado_em = ? WHERE id = ?")->execute([agora(), $atd['id']]);
+        atendimento_evento((int)$atd['id'], $adminId, $atd['status'], 'pago', 'Pagamento recebido fora do Asaas.');
+    }
+    auditar($adminId, 'cobranca_recebida_fora', ['id' => $id, 'clinica' => $cli['nome'], 'valor' => $valor]);
+    return [$id, [], $nf ? nf_emitir($id, $adminId) : null, false];
 }
 
 /* Busca a situação no Asaas e atualiza */
@@ -407,11 +448,18 @@ function assinatura_sincronizar(int $id): void {
 function nf_emitir(int $cobrancaId, ?int $adminId = null): ?string {
     $c = cobranca_por_id($cobrancaId);
     $cfg = asaas_cfg();
-    if (!$c || !$c['asaas_id']) return 'Cobrança não encontrada.';
+    if (!$c) return 'Cobrança não encontrada.';
+    if (!$c['asaas_id'] && !in_array($c['status'], ASAAS_PAGOS, true)) return 'A cobrança ainda não foi paga.';
     if ($c['nf_id'] !== '' && !in_array($c['nf_status'], ['ERROR', 'CANCELED'], true)) return 'A nota desta cobrança já foi pedida.';
     if ($cfg['nf_servico_codigo'] === '' && $cfg['nf_servico_id'] === '') return 'Informe o serviço municipal da nota em Sistema → Asaas.';
+    $alvo = ['payment' => $c['asaas_id']];
+    if (!$c['asaas_id']) { // recebido fora do Asaas: a nota sai em nome do cliente, sem cobrança vinculada
+        [$clienteId, $erro] = asaas_cliente((int)$c['clinica_id']);
+        if (!$clienteId) return $erro;
+        $alvo = ['customer' => $clienteId];
+    }
     $desc = strtr($cfg['nf_descricao'] ?: '{descricao}', ['{descricao}' => $c['descricao'], '{clinica}' => $c['clinica_nome'], '{atendimento}' => (string)$c['atendimento_numero']]);
-    $corpo = ['payment' => $c['asaas_id'], 'serviceDescription' => mb_substr($desc, 0, 500), 'observations' => 'GR Scan — ' . ($c['atendimento_numero'] ?: $c['descricao']),
+    $corpo = $alvo + ['serviceDescription' => mb_substr($desc, 0, 500), 'observations' => 'GR Scan — ' . ($c['atendimento_numero'] ?: $c['descricao']),
         'value' => $c['valor_centavos'] / 100, 'deductions' => 0, 'effectiveDate' => date('Y-m-d'), 'externalReference' => 'grscan-nf-' . $cobrancaId,
         'municipalServiceName' => $cfg['nf_servico_nome'] ?: 'Escaneamento intraoral digital',
         'taxes' => ['retainIss' => false, 'iss' => (float)$cfg['nf_iss'], 'cofins' => 0, 'csll' => 0, 'inss' => 0, 'ir' => 0, 'pis' => 0]]
@@ -532,6 +580,9 @@ function asaas_webhook(array $ev, string $bruto = ''): string {
         $st = db()->prepare('SELECT id, nf_status FROM cobrancas WHERE nf_id = ? OR (asaas_id = ? AND asaas_id <> \'\')');
         $st->execute([(string)($nf['id'] ?? ''), (string)($nf['payment'] ?? '')]);
         $r = $st->fetch();
+        if (!$r && preg_match('/^grscan-nf-(\d+)$/', (string)($nf['externalReference'] ?? ''), $m)) {
+            $st = db()->prepare('SELECT id, nf_status FROM cobrancas WHERE id = ?'); $st->execute([(int)$m[1]]); $r = $st->fetch();
+        }
         if (!$r) return 'outro-sistema';
         nf_aplicar((int)$r['id'], $nf);
         if (($nf['status'] ?? '') === 'AUTHORIZED' && $r['nf_status'] !== 'AUTHORIZED') cobranca_whatsapp((int)$r['id'], 'nf', null, false);

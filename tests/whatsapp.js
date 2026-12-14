@@ -134,6 +134,9 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.waitForURL(/#whatsapp/);
     const man = envios().slice(antes3);
     ok("manual: lembrete enviado para a clínica", man.length === 1 && man[0].number === "552133334444", JSON.stringify(man));
+    await p.goto(atdUrl); await p.selectOption("#whatsapp select[name=destino]", "clinica");
+    await p.dblclick('#whatsapp [data-wa-gatilho="vespera"]'); await p.waitForURL(/#whatsapp/); await p.waitForLoadState();
+    ok("clique duplo: o mesmo lembrete não sai de novo em 30 s", envios().length === antes3 + 1 && (await p.textContent("main")).includes("acabou de ser enviada"), envios().length - antes3);
 
     // ---------- Webhook: mensagem recebida ----------
     const token = (fs.readFileSync(path.join(EVO, "chamadas.log"), "utf8").match(/webhook\.php\?t=([0-9a-f]{48})/) || [])[1];
