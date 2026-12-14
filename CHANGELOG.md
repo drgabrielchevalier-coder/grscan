@@ -1,5 +1,22 @@
 # Registro de alterações — GR Scan
 
+## 2.13 — 14/12/2026 — CEP com endereço automático, CNPJ da Receita e "Esqueci minha senha"
+- **Cadastro da clínica:**
+  - escolha **pessoa jurídica (CNPJ)** ou **pessoa física (CPF)**, com máscara e validação de cada um;
+  - **CEP** que busca rua, bairro, cidade e UF sozinho (BrasilAPI, com o ViaCEP de reserva);
+  - campos separados de número e complemento;
+  - o **CNPJ** traz a razão social, o e-mail, o endereço e a situação na Receita Federal.
+
+  As consultas são feitas pelo servidor do site.
+- **Nota fiscal:** o cliente no Asaas passa a receber o endereço completo (CEP, rua, número, complemento e bairro),
+  que a prefeitura exige. Se faltar algo no cadastro, o painel avisa o que é antes de pedir a nota, e a ficha da clínica
+  mostra o que falta.
+- **Esqueci minha senha** na tela de entrar:
+  - o link chega por e-mail, vale por 30 minutos e só uma vez;
+  - para trocar a senha, o painel continua pedindo o código do aplicativo autenticador;
+  - o link sempre aponta para o domínio do site;
+  - o banco guarda só o hash do código.
+
 ## 2.12 — 14/12/2026 — Nota de pagamento recebido por fora, WhatsApp mais simples e clique duplo
 - **Nota fiscal de pagamento recebido fora do Asaas** (dinheiro, Pix direto na conta, transferência): em Cobranças,
   "Já recebi por fora · registrar e emitir nota", e na ficha do atendimento o botão "Já recebi por fora · emitir

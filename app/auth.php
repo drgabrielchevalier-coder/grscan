@@ -141,3 +141,67 @@ function login_concluir(array $admin): void {
 }
 
 function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+
+/* ---------- Esqueci minha senha ---------- */
+
+const RECUPERACAO_MIN = 30;
+
+/* Endereço do painel para o link do e-mail: só o domínio do site (ou o local dos testes), nunca o Host de quem pediu */
+function painel_url_base(): string {
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    if (preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/', $host)) return 'http://' . $host;
+    return 'https://grscan.implantstore.com.br';
+}
+
+/* Cria o código e manda o e-mail. Sempre "sucesso" para quem pede (não revela se o e-mail existe). */
+function senha_recuperacao_pedir(string $email, string $ip): void {
+    $st = db()->prepare('SELECT * FROM admins WHERE email = ? AND ativo = 1');
+    $st->execute([trim($email)]);
+    $a = $st->fetch();
+    login_registrar_falha('rec:' . mb_strtolower(trim($email)), $ip); // conta pedidos: no máximo alguns a cada 15 min
+    if (!$a) return;
+    db()->prepare('UPDATE senha_recuperacao SET usado_em = ? WHERE admin_id = ? AND usado_em IS NULL')->execute([agora(), $a['id']]);
+    $token = bin2hex(random_bytes(32));
+    db()->prepare('INSERT INTO senha_recuperacao (admin_id, token_hash, expira_em, criado_em) VALUES (?, ?, ?, ?)')
+        ->execute([$a['id'], hash('sha256', $token), time() + RECUPERACAO_MIN * 60, agora()]);
+    auditar((int)$a['id'], 'senha_recuperacao_pedida', ['ip' => $ip]);
+    $link = painel_url_base() . '/admin/recuperar.php?t=' . $token;
+    $texto = "Olá, {$a['nome']}.\n\nPara criar uma nova senha do painel da GR Scan, abra o link abaixo (vale por " . RECUPERACAO_MIN . " minutos e só uma vez):\n\n$link\n\n"
+        . "Depois da senha nova, o painel ainda pede o código do aplicativo autenticador.\nSe não foi você que pediu, ignore este e-mail: a senha atual continua valendo.\n\nGR Scan";
+    if (getenv('GRSCAN_SEM_EMAIL')) { @file_put_contents(pasta_dados() . '/ultimo-email-teste.txt', $texto); return; } // só nos testes
+    $cfg = require __DIR__ . '/../email-config.php';
+    require_once __DIR__ . '/../email-template.php';
+    $html = em_layout('Crie uma nova senha do painel', 'Nova senha do painel', 'O link vale por ' . RECUPERACAO_MIN . ' minutos e só uma vez.',
+        '<p style="margin:0 0 18px;">Olá, ' . em_e($a['nome']) . '. Para criar uma nova senha do painel da GR Scan, toque no botão:</p>'
+        . em_botao('Criar nova senha', $link)
+        . '<p style="margin:18px 0 0;font-size:13px;color:#8a7f6e;">Depois da senha nova, o painel ainda pede o código do aplicativo autenticador. Se não foi você que pediu, ignore este e-mail: a senha atual continua valendo.</p>');
+    em_enviar($a['email'], $cfg['REMETENTE'], $cfg['REMETENTE'], 'GR Scan — nova senha do painel', $html, $texto);
+}
+
+/* Código válido → linha (com o administrador) ou null */
+function senha_recuperacao_validar(string $token): ?array {
+    if (!preg_match('/^[0-9a-f]{64}$/', $token)) return null;
+    $st = db()->prepare('SELECT r.id AS rec_id, a.* FROM senha_recuperacao r JOIN admins a ON a.id = r.admin_id
+        WHERE r.token_hash = ? AND r.usado_em IS NULL AND r.expira_em > ? AND a.ativo = 1');
+    $st->execute([hash('sha256', $token), time()]);
+    return $st->fetch() ?: null;
+}
+
+/* Troca a senha (exige o código do autenticador, se ativado). Devolve erro ou null. */
+function senha_recuperacao_concluir(string $token, string $nova, string $confirma, string $codigo, string $ip): ?string {
+    $r = senha_recuperacao_validar($token);
+    if (!$r) return 'Este link venceu ou já foi usado. Peça outro.';
+    if (login_bloqueado($r['email'], $ip)) return 'Muitas tentativas. Aguarde 15 minutos e tente de novo.';
+    if ($e = senha_valida($nova)) return $e;
+    if ($nova !== $confirma) return 'As duas senhas não são iguais.';
+    if ((int)$r['totp_ativo']) {
+        $passo = totp_passo((string)$r['totp_segredo'], $codigo);
+        if ($passo === null || $passo <= (int)$r['totp_ultimo']) { login_registrar_falha($r['email'], $ip); return 'Código do autenticador inválido.'; }
+        db()->prepare('UPDATE admins SET totp_ultimo = ? WHERE id = ?')->execute([$passo, $r['id']]);
+    }
+    db()->prepare('UPDATE admins SET senha_hash = ? WHERE id = ?')->execute([senha_gerar_hash($nova), $r['id']]);
+    db()->prepare('UPDATE senha_recuperacao SET usado_em = ? WHERE admin_id = ? AND usado_em IS NULL')->execute([agora(), $r['id']]);
+    login_limpar($r['email']);
+    auditar((int)$r['id'], 'senha_redefinida', ['ip' => $ip]);
+    return null;
+}

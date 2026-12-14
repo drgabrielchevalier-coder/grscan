@@ -36,15 +36,27 @@ function form_clinica(array $c, array $regioes, bool $comErro): void {
     $marcado = fn($k) => ($comErro ? !empty($_POST[$k]) : !empty($c[$k])) ? ' checked' : '';
     $tipoAtual = $comErro ? ($_POST['tipo'] ?? 'clinica') : ($c['tipo'] ?? 'clinica');
     $regAtual = $comErro ? ($_POST['regiao'] ?? '') : ($c['regiao'] ?? ''); ?>
-  <form method="post" class="form form--grade"><?= csrf_campo() ?><input type="hidden" name="acao" value="salvar">
+  <form method="post" class="form form--grade form--clinica"><?= csrf_campo() ?><input type="hidden" name="acao" value="salvar">
     <label>Nome<input name="nome" required maxlength="120" value="<?= $v('nome') ?>"></label>
     <label>Tipo<select name="tipo"><?php foreach (CLINICA_TIPOS as $k => $n): ?><option value="<?= $k ?>"<?= $tipoAtual === $k ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select></label>
-    <label>CNPJ ou CPF (a nota fiscal sai neste documento)<input name="documento" inputmode="numeric" maxlength="20" value="<?= h($comErro ? ($_POST['documento'] ?? '') : documento_formatado($c['documento'] ?? '')) ?>"></label>
-    <label>Razão social / nome na nota<input name="razao_social" maxlength="160" value="<?= $v('razao_social') ?>"></label>
-    <label>E-mail<input name="email" type="email" maxlength="160" value="<?= $v('email') ?>"></label>
+    <?php $pessoa = $comErro ? ($_POST['pessoa'] ?? 'PJ') : (($c['pessoa'] ?? '') ?: (strlen($c['documento'] ?? '') === 11 ? 'PF' : 'PJ')); ?>
+    <fieldset class="pessoa largo" id="cli-pessoa"><legend>A nota fiscal sai para</legend>
+      <label class="check"><input type="radio" name="pessoa" value="PJ"<?= $pessoa !== 'PF' ? ' checked' : '' ?>> Pessoa jurídica (CNPJ)</label>
+      <label class="check"><input type="radio" name="pessoa" value="PF"<?= $pessoa === 'PF' ? ' checked' : '' ?>> Pessoa física (CPF)</label>
+    </fieldset>
+    <label><span data-pessoa-rotulo="documento"><?= $pessoa === 'PF' ? 'CPF' : 'CNPJ' ?></span><input name="documento" id="cli-documento" inputmode="numeric" maxlength="18" placeholder="<?= $pessoa === 'PF' ? '000.000.000-00' : '00.000.000/0000-00' ?>" value="<?= h($comErro ? ($_POST['documento'] ?? '') : documento_formatado($c['documento'] ?? '')) ?>">
+      <small class="dica consulta-status" id="cli-documento-status" aria-live="polite"></small></label>
+    <label><span data-pessoa-rotulo="razao"><?= $pessoa === 'PF' ? 'Nome completo (na nota)' : 'Razão social (na nota)' ?></span><input name="razao_social" id="cli-razao" maxlength="160" value="<?= $v('razao_social') ?>"></label>
+    <label>E-mail<input name="email" id="cli-email" type="email" maxlength="160" value="<?= $v('email') ?>"></label>
     <label>WhatsApp / telefone<input name="telefone" inputmode="tel" maxlength="25" value="<?= h($comErro ? ($_POST['telefone'] ?? '') : telefone_formatado($c['telefone'] ?? '')) ?>"></label>
-    <label class="largo">Endereço<input name="endereco" maxlength="240" value="<?= $v('endereco') ?>"></label>
-    <label>Cidade<input name="cidade" maxlength="80" value="<?= $v('cidade') ?>"></label>
+    <label>CEP<input name="cep" id="cli-cep" inputmode="numeric" maxlength="9" placeholder="00000-000" autocomplete="postal-code" value="<?= h($comErro ? ($_POST['cep'] ?? '') : cep_formatado($c['cep'] ?? '')) ?>">
+      <small class="dica consulta-status" id="cli-cep-status" aria-live="polite">Digite o CEP: o endereço vem sozinho.</small></label>
+    <label class="cli-rua">Endereço (rua, avenida)<input name="endereco" id="cli-endereco" maxlength="240" autocomplete="address-line1" value="<?= $v('endereco') ?>"></label>
+    <label>Número<input name="numero" id="cli-numero" maxlength="20" value="<?= $v('numero') ?>"></label>
+    <label>Complemento<input name="complemento" id="cli-complemento" maxlength="80" placeholder="sala, bloco…" value="<?= $v('complemento') ?>"></label>
+    <label>Bairro<input name="bairro" id="cli-bairro" maxlength="80" value="<?= $v('bairro') ?>"></label>
+    <label>Cidade<input name="cidade" id="cli-cidade" maxlength="80" value="<?= $v('cidade') ?>"></label>
+    <label>UF<select name="uf" id="cli-uf"><option value="">—</option><?php $ufAtual = $comErro ? ($_POST['uf'] ?? '') : ($c['uf'] ?? ''); foreach (UFS as $u): ?><option<?= $ufAtual === $u ? ' selected' : '' ?>><?= $u ?></option><?php endforeach; ?></select></label>
     <label>Região (taxa de deslocamento)<select name="regiao"><option value="">—</option><?php foreach ($regioes as $k => $n): ?><option value="<?= h($k) ?>"<?= $regAtual === $k ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select></label>
     <label>Dia de vencimento do fechamento<input name="dia_vencimento" type="number" min="1" max="28" value="<?= $v('dia_vencimento', '10') ?>"></label>
     <label class="check"><input type="checkbox" name="parceira" value="1"<?= $marcado('parceira') ?>> Parceira (fechamento mensal)</label>
@@ -86,6 +98,7 @@ if ($id) {
   <?php if ($c['telefone']): ?><a class="btn btn--line" href="https://wa.me/<?= h($c['telefone']) ?>" target="_blank" rel="noopener">WhatsApp <?= h(telefone_formatado($c['telefone'])) ?></a><?php endif; ?></p>
 <section class="cartao">
   <h2>Dados</h2>
+  <?php if ($falta = clinica_pendencias_nf($c)): ?><p class="aviso aviso--alerta" id="cli-pendencias">Para emitir nota fiscal, falta no cadastro: <?= h(implode(', ', $falta)) ?>.</p><?php endif; ?>
   <?php form_clinica($c, $regioes, $erroForm); ?>
 </section>
 <section class="cartao" id="dentistas">

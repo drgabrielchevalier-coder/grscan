@@ -240,3 +240,75 @@ document.querySelectorAll("[data-copiar]").forEach(function (b) {
     document.querySelectorAll("button[aria-busy]").forEach(function (b) { b.disabled = false; b.removeAttribute("aria-busy"); });
   });
 })();
+
+/* Cadastro da clínica: pessoa jurídica/física (CNPJ ou CPF), CEP que busca o endereço sozinho e CNPJ que traz a
+   razão social e o endereço da Receita Federal. A consulta é feita pelo servidor (consulta.php). */
+(function () {
+  var cep = document.getElementById("cli-cep"), doc = document.getElementById("cli-documento");
+  if (!cep || !doc) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var digitos = function (v) { return String(v || "").replace(/\D/g, ""); };
+  var status = function (el, txt, tipo) { el.textContent = txt; el.className = "dica consulta-status" + (tipo ? " consulta-status--" + tipo : ""); };
+  var pessoa = function () { var r = document.querySelector('#cli-pessoa input[name=pessoa]:checked'); return r ? r.value : "PJ"; };
+  var buscar = function (q) { return fetch("consulta.php?" + q, { headers: { Accept: "application/json" }, credentials: "same-origin" }).then(function (r) { return r.json(); }); };
+  var preencher = function (d, soVazios) {
+    [["endereco", "cli-endereco"], ["numero", "cli-numero"], ["complemento", "cli-complemento"], ["bairro", "cli-bairro"], ["cidade", "cli-cidade"]].forEach(function (p) {
+      var el = $(p[1]); if (el && d[p[0]] !== undefined && (!soVazios || !el.value.trim())) el.value = d[p[0]];
+    });
+    if (d.uf && (!soVazios || !$("cli-uf").value)) $("cli-uf").value = d.uf;
+  };
+
+  // CEP: máscara 00000-000 e busca ao completar
+  var cepFeito = digitos(cep.value), stCep = $("cli-cep-status");
+  var mascaraCep = function () { var d = digitos(cep.value).slice(0, 8); cep.value = d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d; return d; };
+  var consultarCep = function () {
+    var d = mascaraCep();
+    if (d.length !== 8 || d === cepFeito) return;
+    cepFeito = d; status(stCep, "Buscando o endereço…");
+    buscar("cep=" + d).then(function (r) {
+      if (digitos(cep.value) !== d) return;
+      if (!r.ok) { status(stCep, r.erro || "CEP não encontrado.", "erro"); return; }
+      preencher({ endereco: r.endereco, bairro: r.bairro, cidade: r.cidade, uf: r.uf });
+      status(stCep, "Endereço encontrado (" + r.fonte + "). Confira e informe o número.", "ok");
+      ($("cli-endereco").value ? $("cli-numero") : $("cli-endereco")).focus();
+    }).catch(function () { cepFeito = ""; status(stCep, "Não foi possível consultar o CEP agora. Preencha o endereço à mão.", "erro"); });
+  };
+  cep.addEventListener("input", consultarCep);
+  cep.addEventListener("blur", function () { var d = mascaraCep(); if (d && d.length !== 8) status(stCep, "CEP inválido: são 8 dígitos.", "erro"); });
+
+  // Pessoa jurídica / física: rótulos, máscara e busca do CNPJ
+  var stDoc = $("cli-documento-status"), docFeito = digitos(doc.value);
+  var mascaraDoc = function () {
+    var d = digitos(doc.value), pj = pessoa() === "PJ";
+    d = d.slice(0, pj ? 14 : 11);
+    doc.value = pj ? d.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2")
+      : d.replace(/^(\d{3})(\d)/, "$1.$2").replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d{1,2})$/, ".$1-$2");
+    return d;
+  };
+  var trocarPessoa = function () {
+    var pj = pessoa() === "PJ";
+    document.querySelector('[data-pessoa-rotulo="documento"]').textContent = pj ? "CNPJ" : "CPF";
+    document.querySelector('[data-pessoa-rotulo="razao"]').textContent = pj ? "Razão social (na nota)" : "Nome completo (na nota)";
+    doc.placeholder = pj ? "00.000.000/0000-00" : "000.000.000-00";
+    status(stDoc, pj ? "Digite o CNPJ: razão social e endereço vêm da Receita Federal." : "");
+    docFeito = "";
+    if (digitos(doc.value).length !== (pj ? 14 : 11)) doc.value = ""; else mascaraDoc();
+  };
+  document.querySelectorAll('#cli-pessoa input[name=pessoa]').forEach(function (r) { r.addEventListener("change", trocarPessoa); });
+  if (pessoa() === "PJ" && !doc.value) status(stDoc, "Digite o CNPJ: razão social e endereço vêm da Receita Federal.");
+  doc.addEventListener("input", function () {
+    var d = mascaraDoc();
+    if (pessoa() !== "PJ" || d.length !== 14 || d === docFeito) return;
+    docFeito = d; status(stDoc, "Consultando a Receita Federal…");
+    buscar("cnpj=" + d).then(function (r) {
+      if (digitos(doc.value) !== d) return;
+      if (!r.ok) { status(stDoc, r.erro || "CNPJ não encontrado.", "erro"); return; }
+      var razao = $("cli-razao"); if (!razao.value.trim()) razao.value = r.razao_social;
+      var email = $("cli-email"); if (email && !email.value.trim() && r.email) email.value = r.email;
+      if (!digitos(cep.value) && r.cep) { cep.value = r.cep; mascaraCep(); cepFeito = r.cep; preencher(r, false); status(stCep, "Endereço da Receita Federal. Confira.", "ok"); }
+      else preencher(r, true);
+      var ativa = /ativa/i.test(r.situacao);
+      status(stDoc, (r.nome_fantasia ? r.nome_fantasia + " · " : "") + "situação na Receita: " + (r.situacao || "—") + (ativa ? "" : " (atenção: a nota pode ser recusada)"), ativa ? "ok" : "erro");
+    }).catch(function () { docFeito = ""; status(stDoc, "Não foi possível consultar o CNPJ agora. Preencha à mão.", "erro"); });
+  });
+})();

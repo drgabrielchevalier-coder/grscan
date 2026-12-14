@@ -31,9 +31,10 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(DADOS, { recursive: true }); fs.mkdirSync(FAKE, { recursive: true });
-  const env = { ...process.env, GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1", GRSCAN_SEM_SEMENTES: "1", GRSCAN_ASAAS_URL: "http://127.0.0.1:8201/v3", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+  const env = { ...process.env, GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1", GRSCAN_SEM_SEMENTES: "1", GRSCAN_ASAAS_URL: "http://127.0.0.1:8201/v3", GRSCAN_BRASILAPI_URL: "http://127.0.0.1:8202/api", GRSCAN_VIACEP_URL: "http://127.0.0.1:8202/ws", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   const srv = spawn("php", ["-S", "127.0.0.1:" + PORTA, "-t", RAIZ], { env, stdio: "ignore" });
   const fake = spawn("php", ["-S", "127.0.0.1:8201", path.join(RAIZ, "tests/asaas-falso.php")], { env: { ...env, FAKE_ASAAS_DIR: FAKE }, stdio: "ignore" });
+  const fakeCep = spawn("php", ["-S", "127.0.0.1:8202", path.join(RAIZ, "tests/consulta-falsa.php")], { stdio: "ignore" });
   await espera(900);
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
@@ -81,8 +82,30 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // Clínica com CNPJ e atendimento
     await p.goto(BASE + "/admin/clinicas.php"); await p.click("text=Nova clínica");
-    await p.fill("[name=nome]", "Clínica Sorriso"); await p.fill("[name=documento]", "69.304.216/0001-47"); await p.fill("[name=telefone]", "(21) 3333-4444");
+    await p.fill("[name=nome]", "Clínica Sorriso");
+    ok("cadastro: pessoa jurídica marcada e campo CNPJ", (await p.isChecked("#cli-pessoa input[value=PJ]")) && (await p.textContent('[data-pessoa-rotulo="documento"]')) === "CNPJ");
+    await p.locator("#cli-documento").pressSequentially("69304216000147");
+    await p.waitForFunction(() => document.getElementById("cli-razao").value !== "");
+    ok("CNPJ: máscara e razão social da Receita", (await p.inputValue("#cli-documento")) === "69.304.216/0001-47" && (await p.inputValue("#cli-razao")) === "ALFA ODONTOLOGIA LTDA" && (await p.textContent("#cli-documento-status")).includes("ATIVA"));
+    ok("CNPJ: endereço da Receita com CEP", (await p.inputValue("#cli-cep")) === "20040-002" && (await p.inputValue("#cli-numero")) === "156" && (await p.inputValue("#cli-uf")) === "RJ");
+    await p.fill("#cli-cep", ""); await p.locator("#cli-cep").pressSequentially("25065080");
+    await p.waitForFunction(() => document.getElementById("cli-cidade").value === "Duque de Caxias");
+    ok("CEP: endereço buscado sozinho", (await p.inputValue("#cli-endereco")).startsWith("Rua Vereador") && (await p.inputValue("#cli-bairro")) === "Vila São Luís" && (await p.textContent("#cli-cep-status")).includes("BrasilAPI"));
+    await p.fill("#cli-numero", "18");
+    await p.fill("#cli-cep", ""); await p.locator("#cli-cep").pressSequentially("99999999");
+    await p.waitForFunction(() => /não encontrado/.test(document.getElementById("cli-cep-status").textContent));
+    ok("CEP: inexistente avisa", true);
+    await p.fill("#cli-cep", ""); await p.locator("#cli-cep").pressSequentially("25065080");
+    await p.check("#cli-pessoa input[value=PF]");
+    ok("pessoa física: campo vira CPF e o CNPJ sai", (await p.textContent('[data-pessoa-rotulo="documento"]')) === "CPF" && (await p.inputValue("#cli-documento")) === "");
+    await p.locator("#cli-documento").pressSequentially("69304216000147");
+    ok("pessoa física: máscara de CPF limita a 11 dígitos", (await p.inputValue("#cli-documento")) === "693.042.160-00");
+    await p.check("#cli-pessoa input[value=PJ]");
+    await p.locator("#cli-documento").pressSequentially("69304216000147");
+    await foto("clinica-cep");
+    await p.fill("[name=telefone]", "(21) 3333-4444");
     await p.click("button >> text=Salvar"); await p.waitForURL(/clinicas\.php\?id=\d+/);
+    ok("cadastro: salvo com CEP e endereço completos (sem pendência de nota)", (await p.inputValue("#cli-cep")) === "25065-080" && (await p.inputValue("#cli-cidade")) === "Duque de Caxias" && !(await p.isVisible("#cli-pendencias")));
     const clinicaUrl = p.url().replace(/[&#].*$/, "");
     await p.click("text=Novo atendimento");
     await p.fill("[name=data_hora]", hoje() + "T09:00"); await p.fill("[name=paciente_ref]", "M.S."); await p.fill("[name=valor]", "385,00");
@@ -153,7 +176,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   } catch (e) {
     ok("execução sem exceção", false, e.stack);
   } finally {
-    await b.close(); srv.kill(); fake.kill();
+    await b.close(); srv.kill(); fake.kill(); fakeCep.kill();
     fs.rmSync(TMP, { recursive: true, force: true });
     const pass = results.filter((r) => r.pass).length;
     console.log(`\n${pass}/${results.length} passaram`);

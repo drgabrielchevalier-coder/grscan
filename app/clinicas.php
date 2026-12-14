@@ -57,6 +57,20 @@ function regioes_ids(): array {
     return $r;
 }
 
+const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+
+function cep_formatado(string $c): string { $c = so_digitos($c); return strlen($c) === 8 ? substr($c, 0, 5) . '-' . substr($c, 5) : $c; }
+
+/* O que falta no cadastro para emitir a nota fiscal (vazio = completo) */
+function clinica_pendencias_nf(array $c): array {
+    $f = [];
+    if (!in_array(strlen($c['documento'] ?? ''), [11, 14], true)) $f[] = ($c['pessoa'] ?? '') === 'PF' ? 'CPF' : 'CNPJ ou CPF';
+    if (strlen($c['cep'] ?? '') !== 8) $f[] = 'CEP';
+    if (trim($c['endereco'] ?? '') === '') $f[] = 'endereço';
+    if (trim($c['numero'] ?? '') === '') $f[] = 'número';
+    return $f;
+}
+
 function texto($v, int $max): string { return mb_substr(trim((string)$v), 0, $max); }
 
 /* Normaliza o formulário e devolve [dados, erros] */
@@ -64,12 +78,18 @@ function clinica_validar(array $d, ?int $id = null): array {
     $c = [
         'nome' => texto($d['nome'] ?? '', 120),
         'tipo' => array_key_exists($d['tipo'] ?? '', CLINICA_TIPOS) ? $d['tipo'] : 'clinica',
+        'pessoa' => in_array($d['pessoa'] ?? '', ['PJ', 'PF'], true) ? $d['pessoa'] : (strlen(so_digitos($d['documento'] ?? '')) === 11 ? 'PF' : 'PJ'),
         'documento' => so_digitos($d['documento'] ?? ''),
         'razao_social' => texto($d['razao_social'] ?? '', 160),
         'email' => texto($d['email'] ?? '', 160),
         'telefone' => telefone_normalizar($d['telefone'] ?? ''),
+        'cep' => so_digitos($d['cep'] ?? ''),
         'endereco' => texto($d['endereco'] ?? '', 240),
+        'numero' => texto($d['numero'] ?? '', 20),
+        'complemento' => texto($d['complemento'] ?? '', 80),
+        'bairro' => texto($d['bairro'] ?? '', 80),
         'cidade' => texto($d['cidade'] ?? '', 80),
+        'uf' => mb_strtoupper(texto($d['uf'] ?? '', 2)),
         'regiao' => (string)($d['regiao'] ?? ''),
         'parceira' => !empty($d['parceira']) ? 1 : 0,
         'dia_vencimento' => inteiro_ou_null($d['dia_vencimento'] ?? 10),
@@ -78,13 +98,17 @@ function clinica_validar(array $d, ?int $id = null): array {
     $e = [];
     if ($c['nome'] === '') $e[] = 'Informe o nome.';
     if ($c['documento'] !== '') {
-        if (strlen($c['documento']) === 14) { if (!cnpj_valido($c['documento'])) $e[] = 'CNPJ inválido (confira os dígitos).'; }
+        if ($c['pessoa'] === 'PJ' && strlen($c['documento']) === 11) $e[] = 'Pessoa jurídica usa CNPJ (14 dígitos). Para CPF, marque "Pessoa física".';
+        elseif ($c['pessoa'] === 'PF' && strlen($c['documento']) === 14) $e[] = 'Pessoa física usa CPF (11 dígitos). Para CNPJ, marque "Pessoa jurídica".';
+        elseif (strlen($c['documento']) === 14) { if (!cnpj_valido($c['documento'])) $e[] = 'CNPJ inválido (confira os dígitos).'; }
         elseif (strlen($c['documento']) === 11) { if (!cpf_valido($c['documento'])) $e[] = 'CPF inválido (confira os dígitos).'; }
         else $e[] = 'O documento precisa ser um CNPJ (14 dígitos) ou CPF (11 dígitos).';
         $st = db()->prepare('SELECT COUNT(*) FROM clinicas WHERE documento = ? AND ativo = 1 AND excluido_em IS NULL AND id <> ?');
         $st->execute([$c['documento'], $id ?? 0]);
         if ((int)$st->fetchColumn() > 0) $e[] = 'Já existe um cadastro ativo com este documento.';
     }
+    if ($c['cep'] !== '' && strlen($c['cep']) !== 8) $e[] = 'CEP inválido: são 8 dígitos.';
+    if ($c['uf'] !== '' && !in_array($c['uf'], UFS, true)) $e[] = 'UF inválida.';
     if ($c['email'] !== '' && !filter_var($c['email'], FILTER_VALIDATE_EMAIL)) $e[] = 'E-mail inválido.';
     if ($c['telefone'] === null) { $e[] = 'Telefone inválido: use DDD + número.'; $c['telefone'] = ''; }
     if ($c['regiao'] !== '' && !isset(regioes_ids()[$c['regiao']])) $e[] = 'Região inválida.';

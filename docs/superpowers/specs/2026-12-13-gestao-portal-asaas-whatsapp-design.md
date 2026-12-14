@@ -202,3 +202,14 @@ painel e fica cifrada fora do Git; vai direto para produção (o ambiente é rec
 - **Clique duplo:** `painel.js` ignora um segundo envio do mesmo formulário POST por 10 s e trava o botão; no servidor,
   `cobranca_repetida()` devolve a cobrança igual criada há menos de 30 s (sem criar nem enviar de novo) e
   `wa_repetida()` recusa a mesma mensagem para o mesmo número em 30 s.
+
+## 11. Endereço da clínica e recuperação de senha (2.13)
+
+- `clinicas` ganha `pessoa` (PJ/PF), `cep`, `numero`, `complemento`, `bairro`, `uf`; `endereco` passa a ser só a rua.
+  `app/consulta.php` consulta CEP (BrasilAPI → ViaCEP) e CNPJ (BrasilAPI/Receita) pelo servidor;
+  `admin/consulta.php` expõe em JSON só para quem está logado. `asaas_cliente()` envia postalCode, address,
+  addressNumber, complement e province; `nf_emitir()` atualiza o cliente e recusa antes de chamar o Asaas se
+  `clinica_pendencias_nf()` não estiver vazio.
+- `admin/recuperar.php` + tabela `senha_recuperacao`: o token aleatório vai por e-mail, e o banco guarda só o
+  sha256 do token. Vale 30 minutos e uma vez. O link usa o domínio fixo (sem Host injection) e pede TOTP quando ativo.
+  Os pedidos são limitados pelo mesmo bloqueio do login.

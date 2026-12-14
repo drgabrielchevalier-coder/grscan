@@ -27,7 +27,7 @@ h2 { font-size: 1.15rem; margin: 0 0 14px; font-weight: 600; color: var(--gold-1
 .form label, label.campo { display: grid; gap: 6px; color: var(--soft); font-size: .9em; }
 input, select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; min-height: 44px; width: 100%; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
-input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--gold); }
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; accent-color: var(--gold); }
 .btn { font: inherit; font-weight: 600; border-radius: var(--r); padding: 10px 18px; min-height: 44px; cursor: pointer; border: 1px solid var(--gold); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 .btn--gold { background: var(--gold); color: #1a1206; }
 .btn--line { background: transparent; color: var(--gold-1); }
@@ -419,3 +419,14 @@ input, select, textarea { background: #fff; }
 .cob-mais form { margin-top: 10px; }
 .cob-valor input { max-width: 120px; }
 .as-situacao { margin: 0 0 12px; }
+
+/* Cadastro da clínica: pessoa, CEP e consultas */
+.pessoa { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
+.pessoa legend { font-size: .92em; color: var(--soft); margin-bottom: 6px; padding: 0; }
+.consulta-status { display: block; min-height: 1.2em; margin-top: 4px; font-weight: 400; }
+.consulta-status--ok { color: var(--ok); }
+.consulta-status--erro { color: var(--danger); }
+.form--grade .cli-rua { grid-column: span 2; }
+@media (max-width: 640px) { .form--grade .cli-rua { grid-column: auto; } }
+.form--clinica { align-items: start; }
+.pessoa .check { white-space: nowrap; }
