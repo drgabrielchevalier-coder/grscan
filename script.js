@@ -1,5 +1,5 @@
 // Versão do deploy: não editar à mão (ver CLAUDE.md)
-var GRSCAN_VERSAO = "2.13";
+var GRSCAN_VERSAO = "2.14";
 
 /* ============================================================
    CONFIGURAÇÃO — edite apenas este bloco

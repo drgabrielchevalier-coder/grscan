@@ -1,5 +1,10 @@
 # Registro de alterações — GR Scan
 
+## 2.14 — 14/12/2026 — Login sem bloqueio de 15 minutos
+- A pedido do dono do site, saiu o bloqueio de 15 minutos depois de erros, no login, no código do autenticador,
+  no "Esqueci minha senha" e na instalação. Agora cada erro só demora 1 segundo para responder, o que impede um robô
+  de testar milhares de senhas. O código do aplicativo autenticador continua obrigatório.
+
 ## 2.13 — 14/12/2026 — CEP com endereço automático, CNPJ da Receita e "Esqueci minha senha"
 - **Cadastro da clínica:**
   - escolha **pessoa jurídica (CNPJ)** ou **pessoa física (CPF)**, com máscara e validação de cada um;
