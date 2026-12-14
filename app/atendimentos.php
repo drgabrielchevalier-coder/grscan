@@ -5,11 +5,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/clinicas.php';
 
 const ATD_STATUS = [
-    'agendado' => 'Agendado', 'confirmado' => 'Confirmado', 'realizado' => 'Realizado',
+    'pre_agendado' => 'Pré-agendado (IA)', 'agendado' => 'Agendado', 'confirmado' => 'Confirmado', 'realizado' => 'Realizado',
     'arquivos_enviados' => 'Arquivos enviados', 'faturado' => 'Faturado', 'pago' => 'Pago', 'cancelado' => 'Cancelado',
 ];
 /* Para onde cada status pode ir (remarcar é feito mudando a data, em agendado/confirmado) */
 const ATD_TRANSICOES = [
+    'pre_agendado' => ['agendado', 'cancelado'],
     'agendado' => ['confirmado', 'cancelado'],
     'confirmado' => ['realizado', 'cancelado'],
     'realizado' => ['arquivos_enviados'],
@@ -62,7 +63,7 @@ function componentes_mesma_marca(string $marca, string $scanBody, string $tibase
 
 function atendimento_numero_novo(): string {
     $ano = date('Y');
-    $st = db()->prepare("SELECT numero FROM (SELECT numero FROM atendimentos UNION ALL SELECT numero FROM numeros_apagados) WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
+    $st = db()->prepare("SELECT numero FROM (SELECT numero FROM atendimentos UNION ALL SELECT numero FROM numeros_apagados) AS t WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
     $st->execute(["ATD-$ano-%"]);
     $ult = (string)$st->fetchColumn();
     $n = $ult ? (int)substr($ult, -5) + 1 : 1;

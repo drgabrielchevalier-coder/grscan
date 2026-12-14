@@ -23,6 +23,8 @@ function limpar_dados(): void {
     $d = getenv('GRSCAN_DADOS');
     if ($d && is_dir($d)) { foreach (glob($d . '/{,.}[!.]*', GLOB_BRACE) ?: [] as $f) if (is_file($f)) unlink($f); }
     if (function_exists('db_resetar')) db_resetar();
+    // Testes no MySQL (GRSCAN_MYSQL): começa cada arquivo com o banco vazio
+    if (getenv('GRSCAN_MYSQL') && function_exists('banco_conectar_mysql')) banco_zerar_mysql(banco_conectar_mysql(banco_config()));
 }
 
 $filtro = $argv[1] ?? '';

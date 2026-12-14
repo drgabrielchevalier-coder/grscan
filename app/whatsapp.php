@@ -292,6 +292,11 @@ function wa_registrar(int $conversaId, array $m): int {
     if (($m['tipo'] ?? 'texto') !== 'texto') $resumo = '[' . wa_tipo_rotulo($m['tipo']) . ($m['arquivo_nome'] ?? '' ? ': ' . $m['arquivo_nome'] : '') . '] ' . $resumo;
     db()->prepare('UPDATE wa_conversas SET ultima_em = ?, ultima_texto = ?, nao_lidas = nao_lidas + ? WHERE id = ?')
         ->execute([$m['criado_em'] ?? $agora, mb_substr(trim($resumo), 0, 120), $m['direcao'] === 'entrada' ? 1 : 0, $conversaId]);
+    // Uma pessoa respondeu (pelo painel ou pelo celular): a atendente virtual fica pausada nesta conversa
+    if ($m['direcao'] === 'saida' && in_array($m['gatilho'] ?? 'manual', ['manual', 'celular'], true)) {
+        $h = (int)(db()->query('SELECT pausa_horas FROM ia_config WHERE id = 1')->fetchColumn() ?: 12);
+        db()->prepare('UPDATE wa_conversas SET ia_pausa_ate = ?, ia_seguidas = 0 WHERE id = ?')->execute([date('Y-m-d H:i:s', time() + $h * 3600), $conversaId]);
+    }
     return $id;
 }
 
@@ -308,14 +313,15 @@ function wa_mensagem_por_id(int $id): ?array {
 }
 
 /* Tenta mandar uma mensagem de texto já registrada. Sem conexão (ou falha), fica na fila até 3 tentativas. */
-function wa_tentar_envio(int $msgId): array {
+function wa_tentar_envio(int $msgId, int $digitandoMs = 0): array {
     $m = wa_mensagem_por_id($msgId);
     if (!$m || $m['tipo'] !== 'texto') return [false, 'Mensagem não encontrada.'];
     if (!wa_conectado()) {
         db()->prepare("UPDATE wa_mensagens SET status = 'fila', erro = ?, atualizado_em = ? WHERE id = ?")->execute(['WhatsApp desconectado.', agora(), $msgId]);
         return [false, 'WhatsApp desconectado: a mensagem ficou na fila e sai quando reconectar.'];
     }
-    $r = wa_http('POST', '/message/sendText/' . rawurlencode(wa_cfg()['instancia']), ['number' => $m['numero'], 'text' => $m['texto']]);
+    // $digitandoMs: o WhatsApp do cliente mostra "digitando…" por esse tempo antes da mensagem (atendente virtual)
+    $r = wa_http('POST', '/message/sendText/' . rawurlencode(wa_cfg()['instancia']), ['number' => $m['numero'], 'text' => $m['texto']] + ($digitandoMs > 0 ? ['delay' => $digitandoMs] : []), 20 + intdiv($digitandoMs, 1000));
     $tent = (int)$m['tentativas'] + 1;
     if ($r['ok']) {
         $pid = (string)($r['dados']['key']['id'] ?? '');
@@ -344,8 +350,9 @@ function wa_enviar_texto(string $numero, string $texto, array $meta = []): array
     if ($texto === '') return [null, 'Escreva a mensagem.'];
     $c = wa_conversa($numero);
     if (wa_repetida((int)$c['id'], mb_substr($texto, 0, 4000))) return [null, 'Esta mesma mensagem acabou de ser enviada para este número. Aguarde ' . WA_REPETICAO_SEG . ' segundos para repetir.'];
+    $digitando = (int)($meta['digitando_ms'] ?? 0); unset($meta['digitando_ms']);
     $id = wa_registrar((int)$c['id'], ['direcao' => 'saida', 'texto' => mb_substr($texto, 0, 4000)] + $meta);
-    [, $e] = wa_tentar_envio($id);
+    [, $e] = wa_tentar_envio($id, $digitando);
     return [$id, $e];
 }
 
@@ -443,6 +450,11 @@ function wa_webhook(array $p): string {
             if ($tipo === '') continue;
             $deMim = !empty($m['key']['fromMe']);
             $c = wa_conversa($num, $deMim ? '' : (string)($m['pushName'] ?? ''));
+            if ($deMim) { // eco de mensagem enviada por aqui que chegou antes de gravarmos o id
+                $st = db()->prepare("SELECT 1 FROM wa_mensagens WHERE conversa_id = ? AND direcao = 'saida' AND texto = ? AND criado_em >= ? LIMIT 1");
+                $st->execute([$c['id'], mb_substr($texto, 0, 4000), date('Y-m-d H:i:s', time() - 180)]);
+                if ($st->fetchColumn()) continue;
+            }
             $ts = (int)($m['messageTimestamp'] ?? 0);
             wa_registrar((int)$c['id'], ['direcao' => $deMim ? 'saida' : 'entrada', 'tipo' => $tipo, 'texto' => mb_substr($texto, 0, 4000), 'arquivo_nome' => $arq,
                 'provider_id' => $pid, 'status' => $deMim ? 'enviada' : 'recebida', 'gatilho' => $deMim ? 'celular' : 'recebida',

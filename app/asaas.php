@@ -619,7 +619,7 @@ function asaas_rotina(bool $forcar = false): array {
         if (cobranca_atualizar((int)$r['id']) === null) { $n++; asaas_depois_de_pago((int)$r['id'], $r['status']); }
     }
     if ((int)$c['nf_auto']) {
-        $q = db()->query("SELECT id FROM cobrancas WHERE status IN ('CONFIRMED','RECEIVED') AND (nf_id = '' OR nf_status = 'ERROR') AND nf_erro NOT LIKE 'Asaas (nota)%' AND pago_em >= date('now', '-30 day') LIMIT 5");
+        $q = db()->query("SELECT id FROM cobrancas WHERE status IN ('CONFIRMED','RECEIVED') AND (nf_id = '' OR nf_status = 'ERROR') AND nf_erro NOT LIKE 'Asaas (nota)%' AND pago_em >= '" . date('Y-m-d', strtotime('-30 days')) . "' LIMIT 5");
         foreach ($q->fetchAll() as $r) if (nf_emitir((int)$r['id']) === null) $nfs++;
     }
     foreach (assinaturas_listar(0, true) as $s) assinatura_sincronizar((int)$s['id']);

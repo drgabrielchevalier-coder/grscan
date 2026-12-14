@@ -210,6 +210,9 @@ input, select, textarea { background: #fff; }
 /* Status: pílula com ponto, tons suaves */
 .ag-status { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 650; white-space: nowrap; background: var(--st-bg); color: var(--st-cor); }
 .ag-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; }
+.ag-st--pre_agendado { --st-bg: #fff; --st-cor: #a8741c; box-shadow: inset 0 0 0 1px #d9a441; }
+.ag-card.ag-st--pre_agendado { border-style: dashed; }
+.status--pre_agendado { border-style: dashed; border-color: var(--gold); color: var(--gold-1); }
 .ag-st--agendado { --st-bg: #eef2fa; --st-cor: #4f6a98; }
 .ag-st--confirmado { --st-bg: #fbf1dc; --st-cor: #8a5d0f; }
 .ag-st--realizado { --st-bg: #e6f3ee; --st-cor: #2f7a5e; }

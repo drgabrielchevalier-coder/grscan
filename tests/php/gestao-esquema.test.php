@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../../app/base.php';
 
-$tabelas = array_column(db()->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(), 'name');
+$tabelas = db_tabelas(db());
 foreach (['clinicas', 'dentistas', 'laboratorios', 'atendimentos', 'atendimento_itens', 'atendimento_eventos'] as $t) {
     afirmar(in_array($t, $tabelas, true), "esquema: tabela $t criada");
 }

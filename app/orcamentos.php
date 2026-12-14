@@ -68,7 +68,7 @@ function orcamento_processar(array $d, string $ip): array {
             return [200, orcamento_resposta($ja['numero'], json_decode($ja['calculo_json'], true)), null];
         }
         $ano = date('Y');
-        $ult = $pdo->prepare("SELECT numero FROM (SELECT numero FROM orcamentos UNION ALL SELECT numero FROM numeros_apagados) WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
+        $ult = $pdo->prepare("SELECT numero FROM (SELECT numero FROM orcamentos UNION ALL SELECT numero FROM numeros_apagados) AS t WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
         $ult->execute(["GRS-$ano-%"]);
         $seq = ($n = $ult->fetchColumn()) ? (int)substr($n, -5) + 1 : 1;
         $numero = sprintf('GRS-%s-%05d', $ano, $seq);

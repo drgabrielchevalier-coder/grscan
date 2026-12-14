@@ -187,7 +187,7 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     await p.goto(BASE + "/admin/agenda.php?semana=" + amanha);
     ok("agenda: atendimento aparece no dia certo", (await p.textContent(`.ag-col[data-dia="${amanha}"]`)).includes("Clínica Sorriso"));
     ok("agenda: mostra só as iniciais do paciente", (await p.textContent(`.ag-col[data-dia="${amanha}"]`)).includes("J.C.H."));
-    ok("agenda: legenda com os status", (await p.locator(".ag-legenda .ag-status").count()) === 7);
+    ok("agenda: legenda com os status", (await p.locator(".ag-legenda .ag-status").count()) === 8);
     await p.click(".ag-vistas >> text=Dia"); ok("agenda: visão Dia com horários", (await p.locator(".ag-slot").count()) === 14);
     await p.click(".ag-vistas >> text=Mês"); ok("agenda: visão Mês com o atendimento", (await p.textContent(`.ag-mes-cel[data-dia="${amanha}"]`)).includes("Clínica Sorriso"));
     await Promise.all([p.waitForNavigation(), p.selectOption("select[name=status]", "cancelado")]);
