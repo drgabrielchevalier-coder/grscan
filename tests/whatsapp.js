@@ -26,7 +26,7 @@ function totp(segredo, t = Date.now() / 1000) {
   const o = h[19] & 15, n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return String(n % 1e6).padStart(6, "0");
 }
-const diaMais = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 const envios = () => (fs.existsSync(path.join(EVO, "envios.log")) ? fs.readFileSync(path.join(EVO, "envios.log"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 

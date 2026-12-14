@@ -1,5 +1,11 @@
 # Registro de alterações — GR Scan
 
+## 2.11 — 13/12/2026 — Capa na prévia do link de arquivos
+- O link de download dos arquivos, quando enviado no WhatsApp, agora mostra uma capa da GR Scan (logotipo e
+  "Arquivos do seu escaneamento prontos") no lugar do espaço verde vazio. A prévia tem só texto genérico, sem dados
+  do paciente nem do atendimento (LGPD).
+- Testes de navegador passam a calcular as datas no fuso de São Paulo.
+
 ## 2.10 — 13/12/2026 — WhatsApp da GR Scan no painel (Evolution) e laboratórios do myiTero
 - **WhatsApp ligado ao painel** pela Evolution API do VPS (o celular continua funcionando normalmente):
   - **Sistema → WhatsApp · conexão** (só o master): URL e chave da Evolution (a chave fica cifrada no servidor,
