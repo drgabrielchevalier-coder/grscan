@@ -9,8 +9,18 @@ $mes = date('Y-m-01');
 $q = fn(string $sql, array $p = []) => (function () use ($sql, $p) { $st = db()->prepare($sql); $st->execute($p); return $st->fetchColumn(); })();
 $novos = (int)$q("SELECT COUNT(*) FROM orcamentos WHERE status = 'solicitado' AND excluido_em IS NULL");
 $noMes = (int)$q('SELECT COUNT(*) FROM orcamentos WHERE excluido_em IS NULL AND criado_em >= ?', [$mes]);
-$valorMes = (int)$q('SELECT COALESCE(SUM(subtotal_centavos), 0) FROM orcamentos WHERE excluido_em IS NULL AND criado_em >= ?', [$mes]);
+// Recebido no mês: cobranças pagas no mês (Asaas ou registradas por fora) + atendimentos marcados como "Pago" no mês
+// que não têm cobrança paga (para não contar duas vezes)
+$pagos = "'" . implode("','", ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH', 'DUNNING_RECEIVED']) . "'";
+$recCob = (int)$q("SELECT COALESCE(SUM(valor_centavos), 0) FROM cobrancas WHERE status IN ($pagos) AND pago_em >= ?", [$mes]);
+$st = db()->prepare("SELECT COALESCE(SUM(t.valor_centavos), 0), COUNT(*) FROM atendimentos t WHERE t.excluido_em IS NULL AND t.status = 'pago'
+    AND (SELECT MAX(e.criado_em) FROM atendimento_eventos e WHERE e.atendimento_id = t.id AND e.para_status = 'pago') >= ?
+    AND NOT EXISTS (SELECT 1 FROM cobrancas c WHERE c.atendimento_id = t.id AND c.status IN ($pagos))");
+$st->execute([$mes]);
+[$recAtd, $nAtd] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
+$recebidoMes = $recCob + $recAtd;
 $versao = precos_versao_vigente();
+$precosEm = (string)$q('SELECT criado_em FROM precos_versoes WHERE id = ?', [$versao]);
 $proximos = agenda_listar($hoje, date('Y-m-d', strtotime('+1 day')));
 $ultimos = db()->query('SELECT id, numero, criado_em, dados_json, total_centavos, subtotal_centavos, pendente, status FROM orcamentos WHERE excluido_em IS NULL ORDER BY id DESC LIMIT 5')->fetchAll();
 
@@ -20,8 +30,10 @@ painel_inicio('Início', $admin);
 <div class="kpis">
   <div class="kpi"><span>Orçamentos aguardando resposta</span><b><?= $novos ?></b></div>
   <div class="kpi"><span>Orçamentos no mês</span><b><?= $noMes ?></b></div>
-  <div class="kpi"><span>Valor orçado no mês (comercial)</span><b><?= brl_painel($valorMes) ?></b></div>
-  <div class="kpi"><span>Tabela de preços vigente</span><b>versão <?= $versao ?></b></div>
+  <a class="kpi" id="kpi-recebido" href="cobrancas.php?situacao=pagas"><span>Recebido no mês</span><b><?= brl_painel($recebidoMes) ?></b>
+    <small><?= $nAtd ? 'cobranças pagas + ' . $nAtd . ' atendimento(s) pago(s) sem cobrança' : 'cobranças pagas em ' . h(['', 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][(int)date('n')]) ?></small></a>
+  <a class="kpi" id="kpi-precos" href="precos.php"><span>Preços atualizados em</span><b><?= $precosEm ? h(date('d/m/Y', strtotime($precosEm))) : '—' ?></b>
+    <small>tabela vigente (versão <?= $versao ?>)</small></a>
 </div>
 <section class="cartao" id="hoje-amanha">
   <h2>Hoje e amanhã</h2>
