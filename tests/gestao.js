@@ -59,7 +59,7 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     // ---------- Barra lateral ----------
     ok("barra lateral: visível no computador", await p.isVisible(".sidebar"));
     ok("barra lateral: itens de gestão", (await p.locator('.sidebar a[href="agenda.php"], .sidebar a[href="atendimentos.php"], .sidebar a[href="clinicas.php"]').count()) === 3);
-    ok("barra lateral: integrações futuras marcadas como em breve", (await p.locator(".nav-subitem--breve").count()) >= 3);
+    ok("barra lateral: integrações futuras marcadas como em breve", (await p.locator(".nav-subitem--breve").count()) >= 2);
 
     // ---------- Clínica ----------
     await p.goto(BASE + "/admin/clinicas.php");

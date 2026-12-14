@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/clinicas.php';
 
 const ATD_STATUS = [
-    'pre_agendado' => 'Pré-agendado (IA)', 'agendado' => 'Agendado', 'confirmado' => 'Confirmado', 'realizado' => 'Realizado',
+    'pre_agendado' => 'Pré-agendado', 'agendado' => 'Agendado', 'confirmado' => 'Confirmado', 'realizado' => 'Realizado',
     'arquivos_enviados' => 'Arquivos enviados', 'faturado' => 'Faturado', 'pago' => 'Pago', 'cancelado' => 'Cancelado',
 ];
 /* Para onde cada status pode ir (remarcar é feito mudando a data, em agendado/confirmado) */

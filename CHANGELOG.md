@@ -1,5 +1,20 @@
 # Registro de alterações — GR Scan
 
+## 2.18 — 14/12/2026 — Portal das clínicas: entrada e equipe (etapa 1)
+- Novo **portal das clínicas** em `/clinica` (cartão "Clínicas parceiras" da Área restrita agora abre o portal):
+  - **Entrar** com e-mail e senha, ou **com um código de 6 números** que chega no WhatsApp (ou no e-mail).
+    O código vale 10 minutos e 5 tentativas. "Esqueci a senha" manda um link que vale 30 minutos.
+  - **Convite:** a pessoa recebe um link (WhatsApp e e-mail, vale 7 dias), cria a senha e já entra.
+  - **Início:** próximo escaneamento, casos em andamento, arquivos prontos, valor em aberto e casos recentes.
+  - **Clínica e equipe** (só a pessoa Responsável): convidar, editar, bloquear e remover pessoas. A clínica
+    nunca fica sem um Responsável ativo.
+  - 3 papéis: **Responsável** (tudo), **Secretaria** (sem a equipe) e **Dentista** (só os próprios casos, sem
+    financeiro). Página fora do papel responde "não encontrada". Uma clínica nunca vê os dados de outra.
+  - Casos, Pedir escaneamento e Financeiro aparecem como "em breve" (próximas etapas).
+- Painel: novo item **Operação → Acessos do portal** (indicadores, lista, convidar, reenviar, bloquear, remover)
+  e seção **Acesso ao portal** na ficha da clínica.
+- Agenda: o status "Pré-agendado (IA)" passou a se chamar só **Pré-agendado**.
+
 ## 2.17 — 14/12/2026 — Banco de dados MySQL (etapa 0 do portal das clínicas)
 - Nova página **Sistema → Banco de dados** (só o master), em 3 passos:
   1. **Conexão:** servidor `localhost`, porta, nome do banco, usuário e senha do MySQL da Hostinger. A página testa antes de salvar.

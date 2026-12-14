@@ -387,6 +387,49 @@ function db_migrar_gestao(PDO $pdo): void {
         ms INTEGER NOT NULL DEFAULT 0,
         criado_em TEXT NOT NULL
     )");
+    // Portal das clínicas (B4): pessoas de cada clínica, links de convite/nova senha e códigos de entrada
+    db_ddl($pdo, "
+    CREATE TABLE IF NOT EXISTS portal_usuarios (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        clinica_id INTEGER NOT NULL REFERENCES clinicas(id),
+        nome TEXT NOT NULL,
+        email TEXT NOT NULL DEFAULT '',
+        celular TEXT NOT NULL DEFAULT '',
+        papel TEXT NOT NULL DEFAULT 'secretaria',
+        dentista_id INTEGER REFERENCES dentistas(id),
+        senha_hash TEXT NOT NULL DEFAULT '',
+        ativo INTEGER NOT NULL DEFAULT 1,
+        avisos_email TEXT NOT NULL DEFAULT 'nao',
+        visto_ate TEXT NOT NULL DEFAULT '',
+        ultimo_acesso TEXT NOT NULL DEFAULT '',
+        convidado_por TEXT NOT NULL DEFAULT '',
+        criado_em TEXT NOT NULL,
+        excluido_em TEXT
+    );
+    CREATE INDEX IF NOT EXISTS portal_usuarios_clinica ON portal_usuarios(clinica_id);
+    CREATE INDEX IF NOT EXISTS portal_usuarios_email ON portal_usuarios(email);
+    CREATE INDEX IF NOT EXISTS portal_usuarios_celular ON portal_usuarios(celular);
+    CREATE TABLE IF NOT EXISTS portal_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario_id INTEGER NOT NULL REFERENCES portal_usuarios(id),
+        tipo TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        expira_em INTEGER NOT NULL,
+        usado_em TEXT,
+        criado_em TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS portal_codigos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario_id INTEGER NOT NULL REFERENCES portal_usuarios(id),
+        codigo_hash TEXT NOT NULL,
+        canal TEXT NOT NULL,
+        expira_em INTEGER NOT NULL,
+        tentativas INTEGER NOT NULL DEFAULT 0,
+        usado_em TEXT,
+        criado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS portal_codigos_usuario ON portal_codigos(usuario_id);
+    ");
     $cols = db_colunas($pdo, 'wa_conversas');
     foreach (['ia_estado' => "TEXT NOT NULL DEFAULT 'ativa'", 'ia_motivo' => "TEXT NOT NULL DEFAULT ''", 'ia_pausa_ate' => "TEXT NOT NULL DEFAULT ''",
         'ia_trava_em' => "TEXT NOT NULL DEFAULT ''", 'ia_seguidas' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $tipo)
