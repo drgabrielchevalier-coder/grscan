@@ -143,7 +143,8 @@ function asaas_cliente(int $clinicaId): array {
     $corpo = ['name' => $cli['razao_social'] !== '' ? $cli['razao_social'] : $cli['nome'], 'cpfCnpj' => $doc, 'externalReference' => 'grscan-cli-' . $clinicaId,
         'notificationDisabled' => false] + ($cli['email'] !== '' ? ['email' => $cli['email']] : [])
         + ($tel !== '' ? [strlen($tel) === 11 ? 'mobilePhone' : 'phone' => $tel] : [])
-        + ($cli['endereco'] !== '' ? ['address' => mb_substr($cli['endereco'], 0, 200)] : []);
+        + array_filter(['postalCode' => $cli['cep'] ?? '', 'address' => mb_substr($cli['endereco'], 0, 200), 'addressNumber' => $cli['numero'] ?? '',
+            'complement' => $cli['complemento'] ?? '', 'province' => $cli['bairro'] ?? ''], fn($x) => $x !== '');
     if ($cli['asaas_cliente_id'] !== '') {
         $r = asaas_http('PUT', '/customers/' . rawurlencode($cli['asaas_cliente_id']), $corpo); // mantém nome, e-mail e telefone em dia
         if ($r['ok'] || $r['status'] !== 404) return [$cli['asaas_cliente_id'], null];
@@ -286,7 +287,7 @@ function cobranca_registrar_recebida(array $d, int $adminId): array {
     $atd = !empty($d['atendimento_id']) ? atendimento_por_id((int)$d['atendimento_id']) : null;
     if ($atd && $cli && (int)$atd['clinica_id'] !== (int)$cli['id']) $e[] = 'O atendimento é de outra clínica.';
     $nf = !empty($d['emitir_nf']);
-    if ($nf && $cli && !in_array(strlen(so_digitos($cli['documento'])), [11, 14], true)) $e[] = 'Cadastre o CPF ou CNPJ da clínica para emitir a nota.';
+    if ($nf && $cli && ($falta = clinica_pendencias_nf($cli))) $e[] = 'Complete o cadastro da clínica para emitir a nota: falta ' . implode(', ', $falta) . '.';
     $desc = texto($d['descricao'] ?? '', 200);
     if ($desc === '') $desc = $atd ? 'Escaneamento intraoral iTero ' . $atd['numero'] : 'Escaneamento intraoral iTero';
     if ($e) return [null, $e, null];
@@ -452,12 +453,16 @@ function nf_emitir(int $cobrancaId, ?int $adminId = null): ?string {
     if (!$c['asaas_id'] && !in_array($c['status'], ASAAS_PAGOS, true)) return 'A cobrança ainda não foi paga.';
     if ($c['nf_id'] !== '' && !in_array($c['nf_status'], ['ERROR', 'CANCELED'], true)) return 'A nota desta cobrança já foi pedida.';
     if ($cfg['nf_servico_codigo'] === '' && $cfg['nf_servico_id'] === '') return 'Informe o serviço municipal da nota em Sistema → Asaas.';
-    $alvo = ['payment' => $c['asaas_id']];
-    if (!$c['asaas_id']) { // recebido fora do Asaas: a nota sai em nome do cliente, sem cobrança vinculada
-        [$clienteId, $erro] = asaas_cliente((int)$c['clinica_id']);
-        if (!$clienteId) return $erro;
-        $alvo = ['customer' => $clienteId];
+    if ($falta = clinica_pendencias_nf(clinica_por_id((int)$c['clinica_id']) ?? [])) {
+        $m = 'Complete o cadastro da clínica para emitir a nota: falta ' . implode(', ', $falta) . '.';
+        db()->prepare("UPDATE cobrancas SET nf_erro = ?, atualizado_em = ? WHERE id = ?")->execute([$m, agora(), $cobrancaId]);
+        return $m;
     }
+    // Atualiza o cliente no Asaas (endereço e documento em dia: a prefeitura confere o CEP)
+    [$clienteId, $erro] = asaas_cliente((int)$c['clinica_id']);
+    if (!$clienteId) return $erro;
+    // Recebido fora do Asaas: a nota sai em nome do cliente, sem cobrança vinculada
+    $alvo = $c['asaas_id'] ? ['payment' => $c['asaas_id']] : ['customer' => $clienteId];
     $desc = strtr($cfg['nf_descricao'] ?: '{descricao}', ['{descricao}' => $c['descricao'], '{clinica}' => $c['clinica_nome'], '{atendimento}' => (string)$c['atendimento_numero']]);
     $corpo = $alvo + ['serviceDescription' => mb_substr($desc, 0, 500), 'observations' => 'GR Scan — ' . ($c['atendimento_numero'] ?: $c['descricao']),
         'value' => $c['valor_centavos'] / 100, 'deductions' => 0, 'effectiveDate' => date('Y-m-d'), 'externalReference' => 'grscan-nf-' . $cobrancaId,

@@ -34,7 +34,7 @@ afirmar((float)asaas_cfg()['nf_iss'] === 6.0 && asaas_cfg()['nf_servico_codigo']
 [$cid] = clinica_salvar(['nome' => 'Clínica Alfa', 'telefone' => '21 3333-4444'], null, 1);
 [$id, $e] = cobranca_criar(['clinica_id' => $cid, 'valor' => '385,00', 'vencimento' => date('Y-m-d', strtotime('+3 days'))], 1);
 afirmar(!$id && str_contains(implode(' ', $e), 'CPF ou CNPJ'), 'cobrança: exige CPF/CNPJ da clínica', $e);
-clinica_salvar(['nome' => 'Clínica Alfa', 'razao_social' => 'Alfa Odontologia Ltda', 'documento' => '69.304.216/0001-47', 'telefone' => '21 3333-4444', 'email' => 'fin@alfa.test'], (int)$cid, 1);
+clinica_salvar(['nome' => 'Clínica Alfa', 'razao_social' => 'Alfa Odontologia Ltda', 'documento' => '69.304.216/0001-47', 'telefone' => '21 3333-4444', 'email' => 'fin@alfa.test', 'cep' => '20040-002', 'endereco' => 'Avenida Rio Branco', 'numero' => '156', 'complemento' => 'Sala 1201', 'bairro' => 'Centro', 'cidade' => 'Rio de Janeiro', 'uf' => 'RJ'], (int)$cid, 1);
 [$did] = dentista_salvar((int)$cid, ['nome' => 'Dra. Ana', 'telefone' => '21 97777-2222'], null, 1);
 afirmar(cobranca_criar(['clinica_id' => $cid, 'valor' => '3,00', 'vencimento' => date('Y-m-d')], 1)[0] === null, 'cobrança: valor mínimo de R$ 5,00');
 afirmar(cobranca_criar(['clinica_id' => $cid, 'valor' => '50', 'vencimento' => date('Y-m-d', strtotime('-1 day'))], 1)[0] === null, 'cobrança: vencimento no passado é recusado');
@@ -48,6 +48,7 @@ $p = $estado()['payments'][$c1['asaas_id']] ?? [];
 afirmar($cob && !$e && $c1['valor_centavos'] === 38500 && $c1['status'] === 'PENDING' && str_starts_with($c1['link'], 'https://'), 'cobrança: criada no Asaas com link de pagamento', $e);
 afirmar(($p['externalReference'] ?? '') === 'grscan-cob-' . $cob && str_starts_with($p['description'], 'GR Scan — ') && (float)$p['value'] === 385.0 && str_contains($p['description'], atendimento_por_id((int)$a1)['numero']), 'cobrança: marcada com grscan- e descrição "GR Scan —"', $p);
 $cus = array_values($estado()['customers'])[0];
+afirmar(($cus['postalCode'] ?? '') === '20040002' && ($cus['addressNumber'] ?? '') === '156' && ($cus['province'] ?? '') === 'Centro' && ($cus['address'] ?? '') === 'Avenida Rio Branco', 'cliente: endereço completo com CEP (exigido pela prefeitura na nota)', $cus);
 afirmar($cus['externalReference'] === 'grscan-cli-' . $cid && $cus['cpfCnpj'] === '69304216000147' && $cus['name'] === 'Alfa Odontologia Ltda' && clinica_por_id((int)$cid)['asaas_cliente_id'] === $cus['id'], 'cliente: criado com a razão social e marcado grscan-cli-');
 afirmar(atendimento_por_id((int)$a1)['status'] === 'faturado', 'atendimento: passa a Faturado ao gerar a cobrança');
 cobranca_criar(['clinica_id' => $cid, 'valor' => '100', 'vencimento' => date('Y-m-d', strtotime('+5 days')), 'forma' => 'BOLETO'], 1);
@@ -107,6 +108,9 @@ afirmar($rf && !$e && $avNf === null && $crf['asaas_id'] === null && $crf['statu
 afirmar(count($estado()['payments']) === $nPay && ($inv['customer'] ?? '') === clinica_por_id((int)$cid)['asaas_cliente_id'] && !isset($inv['payment']) && (float)$inv['value'] === 385.0 && $crf['nf_status'] === 'AUTHORIZED', 'recebido por fora: nota emitida em nome do cliente, sem criar cobrança', $inv);
 afirmar(atendimento_por_id((int)$a2)['status'] === 'pago', 'recebido por fora: atendimento passa a Pago');
 afirmar(asaas_webhook(['id' => 'evt_rf', 'event' => 'INVOICE_AUTHORIZED', 'invoice' => ['id' => 'inv_outro', 'externalReference' => 'grscan-nf-' . $rf, 'status' => 'AUTHORIZED', 'number' => '000777']]) === 'nota:' . $rf, 'recebido por fora: webhook da nota achado pela referência');
+[$cBeta] = clinica_salvar(['nome' => 'Clínica Beta', 'pessoa' => 'PF', 'documento' => '529.982.247-25'], null, 1);
+[$rb, $eb] = cobranca_registrar_recebida(['clinica_id' => $cBeta, 'valor' => '100', 'pago_em' => date('Y-m-d'), 'emitir_nf' => '1'], 1);
+afirmar(!$rb && str_contains(implode(' ', $eb), 'falta CEP, endereço, número'), 'nota: sem CEP e endereço no cadastro, avisa antes de chamar o Asaas', $eb);
 [$rf2, $e2, $avNf2] = cobranca_registrar_recebida(['clinica_id' => $cid, 'valor' => '90', 'pago_em' => date('Y-m-d')], 1);
 afirmar($rf2 && $avNf2 === null && cobranca_por_id((int)$rf2)['nf_id'] === '' && nf_emitir((int)$rf2, 1) === null && cobranca_por_id((int)$rf2)['nf_status'] === 'AUTHORIZED', 'recebido por fora: nota pode ser emitida depois');
 
@@ -122,7 +126,7 @@ afirmar(cobranca_criar(['clinica_id' => $cid, 'valor' => '77,00', 'vencimento' =
 
 // Assinatura mensal de valor fixo
 afirmar(assinatura_primeiro_vencimento(10, '2026-12-05') === '2026-12-10' && assinatura_primeiro_vencimento(10, '2026-12-13') === '2027-01-10', 'assinatura: primeiro vencimento no próximo dia escolhido');
-clinica_salvar(['nome' => 'Clínica Alfa', 'razao_social' => 'Alfa Odontologia Ltda', 'documento' => '69.304.216/0001-47', 'telefone' => '21 3333-4444', 'email' => 'fin@alfa.test', 'whatsapp_consentimento' => '1'], (int)$cid, 1);
+clinica_salvar(['nome' => 'Clínica Alfa', 'razao_social' => 'Alfa Odontologia Ltda', 'documento' => '69.304.216/0001-47', 'telefone' => '21 3333-4444', 'email' => 'fin@alfa.test', 'cep' => '20040-002', 'endereco' => 'Avenida Rio Branco', 'numero' => '156', 'complemento' => 'Sala 1201', 'bairro' => 'Centro', 'cidade' => 'Rio de Janeiro', 'uf' => 'RJ', 'whatsapp_consentimento' => '1'], (int)$cid, 1);
 $antes = count($envios());
 [$sid, $e] = assinatura_criar(['clinica_id' => $cid, 'valor' => '1.500,00', 'dia' => '10', 'forma' => 'UNDEFINED'], 1);
 $s = assinatura_por_id((int)$sid);
