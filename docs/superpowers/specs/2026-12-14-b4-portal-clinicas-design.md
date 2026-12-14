@@ -58,6 +58,7 @@ situação do caso em tempo real, fatura e pagamento no portal, e arquivos do ca
   - campos com 16 px para o iPhone não dar zoom, sem rolagem lateral (verificado em 390 px) e respeito à área segura do iPhone.
 - **Exceção: telas de entrada** (login, convite, recuperar senha) têm **fundo escuro**, quase preto, com degradê dourado e luzes em movimento,
   no tom da página `/entrar`. O cartão de login continua claro por cima. As páginas internas seguem claras.
+  Título neutro "Acesse o *portal*" (sem "bem-vinda/bem-vindo").
 - Todo esse visual fica em `clinica/portal.css`. O CSS do painel continua igual; a barra lateral compartilhada só herda as cores.
 
 **Meio de acesso das clínicas**
