@@ -2,6 +2,7 @@
 /* Clínicas (e dentistas/laboratórios clientes): lista, ficha, edição, dentistas e consentimento do WhatsApp. */
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/lixeira.php';
+require_once __DIR__ . '/../app/portal.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
@@ -90,6 +91,7 @@ if ($id) {
     foreach ($dentistas as $x) if ((int)$x['id'] === $dEdId) $dEd = $x;
     $st = db()->prepare('SELECT * FROM atendimentos WHERE clinica_id = ? AND excluido_em IS NULL ORDER BY data_hora DESC LIMIT 15'); $st->execute([$id]);
     $atds = $st->fetchAll();
+    $acessos = portal_usuarios_da_clinica($id);
     $erroForm = $erros && ($_POST['acao'] ?? '') === 'salvar';
     painel_inicio($c['nome'], $admin); ?>
 <p><a href="clinicas.php">← Clínicas</a></p>
@@ -129,6 +131,18 @@ if ($id) {
     <?php if ($dEd): ?><button type="submit" class="btn btn--gold" id="dentista-salvar">Salvar alterações</button><a class="btn btn--line" href="clinicas.php?id=<?= $id ?>#dentistas">Cancelar</a>
     <?php else: ?><button type="submit" class="btn btn--line">Adicionar dentista</button><?php endif; ?>
   </form>
+</section>
+<section class="cartao" id="portal">
+  <h2>Acesso ao portal</h2>
+  <?php if (!$acessos): ?><p class="vazio">Ninguém desta clínica entra no portal ainda.</p><?php else: ?>
+  <div class="tabela-wrap"><table class="tabela" id="portal-pessoas"><thead><tr><th>Pessoa</th><th>Papel</th><th>Último acesso</th><th>Situação</th></tr></thead><tbody>
+  <?php foreach ($acessos as $p): [, $sitNome, $sitCls] = portal_situacao($p); ?>
+    <tr><td><?= h($p['nome']) ?><?= $p['dentista_nome'] ? ' <small class="dica">(' . h($p['dentista_nome']) . ')</small>' : '' ?></td>
+      <td><span class="papel papel--<?= h($p['papel']) ?>"><?= h(PORTAL_PAPEIS[$p['papel']]) ?></span></td>
+      <td><?= $p['ultimo_acesso'] ? h(date('d/m/Y H:i', strtotime($p['ultimo_acesso']))) : '—' ?></td>
+      <td><span class="status status--<?= $sitCls ?>"><?= $sitNome ?></span></td></tr>
+  <?php endforeach; ?></tbody></table></div><?php endif; ?>
+  <p class="acoes"><a class="btn btn--line" id="portal-convidar" href="acessos.php?clinica=<?= $id ?>#convidar">Convidar pessoa para o portal</a></p>
 </section>
 <section class="cartao">
   <h2>Últimos atendimentos</h2>
