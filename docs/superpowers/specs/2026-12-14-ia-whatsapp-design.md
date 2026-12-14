@@ -11,6 +11,7 @@ Data: 14/12/2026 · Situação: **aguardando aprovação**
 | Provedor | **OpenAI** (Responses API), o mesmo do Prótea; chave própria da GR Scan, digitada no painel |
 | Para quem | **Todos**: clientes cadastrados e números novos (leads), sem nunca misturar dados de um com outro |
 | Caminho | **IA com ferramentas** (function calling): a IA pede só o dado de que precisa |
+| Estilo | **Conversa humanizada**, com tempo de resposta natural e uma **atendente fixa: Ana** |
 
 ## Como funciona
 
@@ -55,8 +56,33 @@ Data: 14/12/2026 · Situação: **aguardando aprovação**
   - limite de 6 respostas seguidas da IA sem progresso na mesma conversa.
 - **Você assume quando responde.** Se você responder pelo painel ou pelo celular, a IA fica pausada naquela conversa
   por 12 horas (o tempo é ajustável). Na conversa há o botão "Devolver para a IA".
-- Tom: formal e cordial, como os modelos de mensagem atuais, e curto. Pode se apresentar como "assistente virtual da
-  GR Scan".
+- Tom: veja "Atendente Ana e conversa humanizada" abaixo.
+
+## Atendente Ana e conversa humanizada
+
+- **Sempre a mesma atendente.** Ela se apresenta como "Ana, da GR Scan" no primeiro contato e mantém o mesmo jeito
+  em todas as conversas. O nome fica no painel e pode ser trocado.
+- **Escreve como gente:**
+  - frases curtas e cordiais, sem listas longas nem formatação de robô;
+  - chama a pessoa pelo nome ou por "Dr./Dra." quando souber;
+  - usa emoji raramente;
+  - não repete a saudação a cada mensagem;
+  - responde no ritmo da conversa;
+  - uma resposta longa sai em 2 ou 3 mensagens curtas, uma depois da outra.
+- **Tempo de resposta natural:**
+  - **Leitura:** a mensagem do cliente aparece como lida depois de 4 a 15 s, sorteados. Fora do horário comercial,
+    um pouco mais.
+  - **Digitando:** o WhatsApp do cliente mostra "digitando…" (presença `composing` da Evolution) por um tempo
+    proporcional ao tamanho da resposta, de cerca de 3 a 25 s por mensagem, com variação.
+  - **Juntar mensagens:** se o cliente mandar várias mensagens seguidas, ela espera ele terminar e responde tudo
+    junto.
+  - Os tempos ficam no painel, nos modos "rápido", "natural" (padrão) e "calmo".
+- **Honestidade:** se a pessoa perguntar diretamente se está falando com um robô ou uma IA, a Ana diz que é a
+  assistente virtual da GR Scan e oferece passar para a equipe. Ela não nega. Isso protege a marca e evita problema
+  com o Código de Defesa do Consumidor.
+- **Técnico:** a espera acontece depois que o webhook já respondeu (`fastcgi_finish_request`), com
+  `set_time_limit(180)`. Se a hospedagem cortar o processo, o cron de 10 minutos retoma a conversa sem responder em
+  dobro (trava por conversa).
 
 ## Pré-agendamento
 
@@ -78,6 +104,8 @@ Data: 14/12/2026 · Situação: **aguardando aprovação**
   - botão "Testar com uma pergunta".
 - **Funcionamento:**
   - liga e desliga a IA;
+  - nome da atendente (padrão "Ana");
+  - ritmo das respostas: rápido, natural ou calmo;
   - "Responder só fora do horário comercial", opcional, desligado por padrão;
   - horas de pausa depois que você responde.
 - **Instruções extras:** um texto livre para o que só você sabe (ex.: "aos sábados só atendemos Barra e Recreio").
@@ -86,7 +114,7 @@ Data: 14/12/2026 · Situação: **aguardando aprovação**
 
 ## Na tela de conversas
 
-- Selo "IA" nas mensagens enviadas pela IA.
+- Selo "Ana (IA)" nas mensagens enviadas pela IA. Esse selo só aparece para você; o cliente vê uma conversa normal.
 - Selo "com atendente" ou "IA ativa" no topo de cada conversa, com o botão para trocar.
 - Filtro "Precisam de você" para as conversas que a IA passou.
 
