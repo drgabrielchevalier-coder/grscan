@@ -14,44 +14,36 @@ if ($pre && !$pre['ativo']) { $pre = null; $_SESSION = []; $etapa = ''; }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verificar();
-    $ip = ip_cliente();
     if (isset($_POST['senha'])) {
         $email = trim((string)($_POST['email'] ?? ''));
-        if (login_bloqueado($email, $ip)) {
-            $erro = 'Muitas tentativas. Aguarde 15 minutos e tente de novo.';
-        } else {
-            $st = db()->prepare('SELECT * FROM admins WHERE email = ?');
-            $st->execute([$email]);
-            $a = $st->fetch();
-            // password_verify roda mesmo sem usuário, para o tempo de resposta não revelar e-mails
-            $okSenha = password_verify((string)$_POST['senha'], $a['senha_hash'] ?? '$2y$10$QPD/v.vPtNSHKwfpX6m9VOeFoydt5w1roorc0I2msdOPYWZuDDfc.');
-            if ($a && $a['ativo'] && $okSenha) {
-                if (password_needs_rehash($a['senha_hash'], defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT)) {
-                    db()->prepare('UPDATE admins SET senha_hash = ? WHERE id = ?')->execute([senha_gerar_hash((string)$_POST['senha']), $a['id']]);
-                }
-                session_regenerate_id(true);
-                $_SESSION = ['pre_admin' => (int)$a['id'], 'etapa' => $a['totp_ativo'] ? 'totp' : 'totp_config', 'visto' => time(), 'csrf' => bin2hex(random_bytes(32))];
-                header('Location: entrar.php', true, 303);
-                exit;
+        $st = db()->prepare('SELECT * FROM admins WHERE email = ?');
+        $st->execute([$email]);
+        $a = $st->fetch();
+        // password_verify roda mesmo sem usuário, para o tempo de resposta não revelar e-mails
+        $okSenha = password_verify((string)$_POST['senha'], $a['senha_hash'] ?? '$2y$10$QPD/v.vPtNSHKwfpX6m9VOeFoydt5w1roorc0I2msdOPYWZuDDfc.');
+        if ($a && $a['ativo'] && $okSenha) {
+            if (password_needs_rehash($a['senha_hash'], defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT)) {
+                db()->prepare('UPDATE admins SET senha_hash = ? WHERE id = ?')->execute([senha_gerar_hash((string)$_POST['senha']), $a['id']]);
             }
-            login_registrar_falha($email, $ip);
-            $erro = $GENERICO;
+            session_regenerate_id(true);
+            $_SESSION = ['pre_admin' => (int)$a['id'], 'etapa' => $a['totp_ativo'] ? 'totp' : 'totp_config', 'visto' => time(), 'csrf' => bin2hex(random_bytes(32))];
+            header('Location: entrar.php', true, 303);
+            exit;
         }
+        login_falhou();
+        $erro = $GENERICO;
     } elseif (isset($_POST['codigo']) && $pre && in_array($etapa, ['totp', 'totp_config'], true)) {
-        if (login_bloqueado($pre['email'], $ip)) {
-            $erro = 'Muitas tentativas. Aguarde 15 minutos e tente de novo.';
-        } elseif (($passo = totp_passo((string)$pre['totp_segredo'], (string)$_POST['codigo'])) !== null && $passo > (int)$pre['totp_ultimo']) {
+        if (($passo = totp_passo((string)$pre['totp_segredo'], (string)$_POST['codigo'])) !== null && $passo > (int)$pre['totp_ultimo']) {
             db()->prepare('UPDATE admins SET totp_ultimo = ? WHERE id = ?')->execute([$passo, $pre['id']]);
             if ($etapa === 'totp_config') {
                 db()->prepare('UPDATE admins SET totp_ativo = 1 WHERE id = ?')->execute([$pre['id']]);
                 auditar((int)$pre['id'], 'autenticador_ativado');
             }
-            login_limpar($pre['email']);
             login_concluir($pre);
             header('Location: index.php', true, 303);
             exit;
         } else {
-            login_registrar_falha($pre['email'], $ip);
+            login_falhou();
             $erro = $etapa === 'totp_config' ? 'Código inválido. Confira o horário do celular e digite o código atual.' : $GENERICO;
         }
     }

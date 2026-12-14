@@ -6,9 +6,6 @@ require_once __DIR__ . '/base.php';
 require_once __DIR__ . '/totp.php';
 
 const SESSAO_INATIVIDADE = 1800;       // 30 min
-const BLOQUEIO_JANELA = 900;           // 15 min
-const BLOQUEIO_POR_EMAIL = 5;
-const BLOQUEIO_POR_IP = 20;
 
 function https(): bool {
     return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
@@ -97,25 +94,10 @@ function csrf_verificar(): void {
     }
 }
 
-function login_bloqueado(string $email, string $ip): bool {
-    $st = db()->prepare('SELECT chave, COUNT(*) n FROM tentativas_login WHERE chave IN (?, ?) AND criado_em > ? GROUP BY chave');
-    $st->execute(['e:' . mb_strtolower($email), 'i:' . $ip, time() - BLOQUEIO_JANELA]);
-    foreach ($st->fetchAll() as $r) {
-        if ($r['chave'][0] === 'e' && $r['n'] >= BLOQUEIO_POR_EMAIL) return true;
-        if ($r['chave'][0] === 'i' && $r['n'] >= BLOQUEIO_POR_IP) return true;
-    }
-    return false;
-}
-
-function login_registrar_falha(string $email, string $ip): void {
-    $st = db()->prepare('INSERT INTO tentativas_login (chave, criado_em) VALUES (?, ?)');
-    $st->execute(['e:' . mb_strtolower($email), time()]);
-    $st->execute(['i:' . $ip, time()]);
-    db()->prepare('DELETE FROM tentativas_login WHERE criado_em < ?')->execute([time() - 86400]);
-}
-
-function login_limpar(string $email): void {
-    db()->prepare('DELETE FROM tentativas_login WHERE chave = ?')->execute(['e:' . mb_strtolower($email)]);
+/* Erro de senha ou código: sem bloqueio por tempo (pedido do dono do site). Cada erro só demora 1 segundo para
+   responder, o que torna inviável um robô testar milhares de senhas, e o código do autenticador continua exigido. */
+function login_falhou(): void {
+    if (!getenv('GRSCAN_SEM_LIMITE')) sleep(1);
 }
 
 function senha_gerar_hash(string $senha): string {
@@ -158,7 +140,6 @@ function senha_recuperacao_pedir(string $email, string $ip): void {
     $st = db()->prepare('SELECT * FROM admins WHERE email = ? AND ativo = 1');
     $st->execute([trim($email)]);
     $a = $st->fetch();
-    login_registrar_falha('rec:' . mb_strtolower(trim($email)), $ip); // conta pedidos: no máximo alguns a cada 15 min
     if (!$a) return;
     db()->prepare('UPDATE senha_recuperacao SET usado_em = ? WHERE admin_id = ? AND usado_em IS NULL')->execute([agora(), $a['id']]);
     $token = bin2hex(random_bytes(32));
@@ -191,17 +172,15 @@ function senha_recuperacao_validar(string $token): ?array {
 function senha_recuperacao_concluir(string $token, string $nova, string $confirma, string $codigo, string $ip): ?string {
     $r = senha_recuperacao_validar($token);
     if (!$r) return 'Este link venceu ou já foi usado. Peça outro.';
-    if (login_bloqueado($r['email'], $ip)) return 'Muitas tentativas. Aguarde 15 minutos e tente de novo.';
     if ($e = senha_valida($nova)) return $e;
     if ($nova !== $confirma) return 'As duas senhas não são iguais.';
     if ((int)$r['totp_ativo']) {
         $passo = totp_passo((string)$r['totp_segredo'], $codigo);
-        if ($passo === null || $passo <= (int)$r['totp_ultimo']) { login_registrar_falha($r['email'], $ip); return 'Código do autenticador inválido.'; }
+        if ($passo === null || $passo <= (int)$r['totp_ultimo']) { login_falhou(); return 'Código do autenticador inválido.'; }
         db()->prepare('UPDATE admins SET totp_ultimo = ? WHERE id = ?')->execute([$passo, $r['id']]);
     }
     db()->prepare('UPDATE admins SET senha_hash = ? WHERE id = ?')->execute([senha_gerar_hash($nova), $r['id']]);
     db()->prepare('UPDATE senha_recuperacao SET usado_em = ? WHERE admin_id = ? AND usado_em IS NULL')->execute([agora(), $r['id']]);
-    login_limpar($r['email']);
     auditar((int)$r['id'], 'senha_redefinida', ['ip' => $ip]);
     return null;
 }

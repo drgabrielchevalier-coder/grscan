@@ -275,11 +275,11 @@ async function codigo(seg) {
     await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA_NOVA); await p.click("button[type=submit]");
     ok("esqueci: entra com a senha nova (e ainda pede o código)", await p.isVisible("[name=codigo]"));
 
-    // ---------- Bloqueio (por último: bloqueia este e-mail por 15 min) ----------
+    // ---------- Sem bloqueio por tempo: depois de vários erros, a senha certa ainda entra ----------
     await p.context().clearCookies(); await p.goto(BASE + "/admin/entrar.php");
     for (let i = 0; i < 5; i++) { await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", "errada" + i); await p.click("button[type=submit]"); }
     await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA_NOVA); await p.click("button[type=submit]");
-    ok("bloqueio: 5 erros bloqueiam até a senha certa", (await p.textContent(".aviso--erro")).includes("Muitas tentativas") && !(await p.isVisible("[name=codigo]")));
+    ok("sem bloqueio: depois de 5 erros a senha certa leva ao código", await p.isVisible("[name=codigo]"));
     ok("painel: sem erros de JS", erros.length === 0, erros.join(" | "));
   } catch (e) {
     ok("execução sem exceções", false, e.stack);
