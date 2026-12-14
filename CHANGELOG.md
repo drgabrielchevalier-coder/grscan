@@ -1,5 +1,28 @@
 # Registro de alterações — GR Scan
 
+## 2.11 — 13/12/2026 — Cobranças e nota fiscal pelo Asaas, Pix no WhatsApp e capa do link de arquivos
+- **Sistema → Asaas** (só o master): chave de API do Asaas (conferida antes de salvar, cifrada no servidor, fora do
+  Git; produção ou sandbox pelo começo da chave), webhook cadastrado sozinho e dados da nota fiscal (serviço municipal,
+  descrição, ISS 6%, emitir sozinha ao confirmar o pagamento). Mesma conta do Prótea: tudo da GR Scan é marcado com
+  `grscan-` e a descrição começa com "GR Scan —".
+- **Comercial → Cobranças e NF:**
+  - resumo (a receber, vencido, recebido no mês), filtros e nova cobrança: Pix, boleto, cartão ou o cliente escolhe;
+  - em cada cobrança: QR Code Pix e copia e cola, link de pagamento, boleto, envio pelo WhatsApp, atualizar,
+    receber por fora, cancelar, emitir e abrir a nota fiscal;
+  - **assinaturas mensais de valor fixo** por clínica (criar, alterar o valor, cancelar). O Asaas gera a mensalidade
+    todo mês e ela aparece sozinha nas cobranças.
+- **Pix pelo WhatsApp:** a cobrança vai com a imagem do QR Code e o texto (valor, vencimento, link) e, em seguida, o
+  código copia e cola numa mensagem separada. As mensalidades das assinaturas e a nota emitida saem sozinhas para
+  clínicas com o aceite de WhatsApp; sem o WhatsApp conectado, um botão abre a conversa no seu WhatsApp com tudo pronto.
+- **Ficha do atendimento:** cartão "Cobrança" com o botão "Gerar cobrança" (valor do atendimento já preenchido). O
+  pagamento confirmado passa o atendimento a "Pago" e emite a nota.
+- Webhook do Asaas (`/webhooks/asaas.php`) com token, sem processar duas vezes o mesmo evento e ignorando o que é do
+  Prótea; a rotina do cron também confere as cobranças em aberto e tenta de novo as notas que falharam.
+- Capa da prévia: o link de download dos arquivos, quando enviado no WhatsApp, agora mostra uma capa da GR Scan (logotipo e
+  "Arquivos do seu escaneamento prontos") no lugar do espaço verde vazio. A prévia tem só texto genérico, sem dados
+  do paciente nem do atendimento (LGPD).
+- Testes de navegador passam a calcular as datas no fuso de São Paulo.
+
 ## 2.10 — 13/12/2026 — WhatsApp da GR Scan no painel (Evolution) e laboratórios do myiTero
 - **WhatsApp ligado ao painel** pela Evolution API do VPS (o celular continua funcionando normalmente):
   - **Sistema → WhatsApp · conexão** (só o master): URL e chave da Evolution (a chave fica cifrada no servidor,

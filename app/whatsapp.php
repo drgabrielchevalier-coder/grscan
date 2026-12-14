@@ -14,8 +14,13 @@ const WA_GATILHOS = [
     'remarcado' => 'Atendimento remarcado',
     'cancelado' => 'Atendimento cancelado',
     'arquivos' => 'Arquivos disponíveis (ao gerar o link)',
+    'cobranca' => 'Cobrança (link de pagamento e Pix)',
+    'nf' => 'Nota fiscal emitida',
 ];
-const WA_CAMPOS = ['{saudacao}', '{dentista}', '{clinica}', '{numero}', '{data}', '{hora}', '{quando}', '{endereco}', '{paciente}', '{componentes}', '{link}', '{validade}', '{data_anterior}'];
+/* Modelos que não dependem de um atendimento (usados pelas cobranças do Asaas) */
+const WA_GATILHOS_FINANCEIRO = ['cobranca', 'nf'];
+const WA_CAMPOS = ['{saudacao}', '{dentista}', '{clinica}', '{numero}', '{data}', '{hora}', '{quando}', '{endereco}', '{paciente}', '{componentes}', '{link}', '{validade}', '{data_anterior}',
+    '{descricao}', '{valor}', '{vencimento}', '{pagamento}', '{pix}', '{nf}'];
 
 function wa_modelos_padrao(): array {
     $ass = "\n\nAtenciosamente,\n*Equipe GR Scan*\nEscaneamento intraoral iTero";
@@ -25,6 +30,8 @@ function wa_modelos_padrao(): array {
         'remarcado' => "Olá, {saudacao}.\n\nO escaneamento intraoral foi remarcado:\n\n*Atendimento:* {numero}\n*Nova data:* {data} às {hora}\n*Data anterior:* {data_anterior}\n*Local:* {endereco}\n*Paciente:* {paciente}\n\nQualquer dúvida, estamos à disposição." . $ass,
         'cancelado' => "Olá, {saudacao}.\n\nInformamos que o escaneamento intraoral do atendimento *{numero}* ({data} às {hora}, paciente {paciente}) foi cancelado.\n\nQuando quiser reagendar, basta responder esta mensagem." . $ass,
         'arquivos' => "Olá, {saudacao}.\n\nInformamos que os arquivos do escaneamento intraoral estão disponíveis para download.\n\n*Atendimento:* {numero}\n*Data do escaneamento:* {data}\n*Clínica:* {clinica}\n*Paciente:* {paciente}\n{componentes}\n*Download:* {link}\nLink válido até {validade}.\n\nRecomendamos baixar e conferir os arquivos assim que possível. Em caso de dúvida ou necessidade de novo envio, estamos à disposição por este canal." . $ass,
+        'cobranca' => "Olá, {saudacao}.\n\nSegue a cobrança da GR Scan:\n\n*Referente a:* {descricao}\n*Valor:* {valor}\n*Vencimento:* {vencimento}\n\n*Pagar por Pix, boleto ou cartão:* {pagamento}\n{pix}\nApós o pagamento, a nota fiscal é enviada por aqui. Qualquer dúvida, estamos à disposição." . $ass,
+        'nf' => "Olá, {saudacao}.\n\nRecebemos o pagamento de {valor} referente a {descricao}. Obrigado!\n\n*Nota fiscal:* {nf}\n\nQualquer dúvida, estamos à disposição." . $ass,
     ];
 }
 

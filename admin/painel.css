@@ -396,3 +396,24 @@ input, select, textarea { background: #fff; }
   .wa-voltar { display: inline; }
   .wa-bolha { max-width: 88%; }
 }
+
+/* ---------- Cobranças (Asaas) ---------- */
+.aviso--alerta { background: #fdf4e3; border: 1px solid var(--gold); color: #6b4a0e; }
+.abas { display: flex; gap: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+.abas a { padding: 6px 14px; border-radius: 999px; color: var(--soft); text-decoration: none; font-weight: 600; font-size: .92em; }
+.abas a.ativo { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.cob-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.cob-resumo > div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; display: grid; gap: 2px; }
+.cob-resumo small { color: var(--soft); }
+.cob-resumo b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.cob-vencido { color: var(--danger); }
+#nova > details > summary { display: inline-flex; list-style: none; cursor: pointer; }
+#nova > details > summary::-webkit-details-marker { display: none; }
+#nova > details[open] > summary { margin-bottom: 14px; }
+.cob-qr { width: 220px; height: 220px; background: #fff; padding: 8px; border: 1px solid var(--line); border-radius: 10px; image-rendering: pixelated; display: block; margin-bottom: 10px; }
+.cob-pix { width: 100%; font-family: ui-monospace, monospace; font-size: .82em; word-break: break-all; }
+.cob-mais { margin-top: 14px; }
+.cob-mais summary { cursor: pointer; color: var(--gold-1); font-weight: 600; }
+.cob-mais form { margin-top: 10px; }
+.cob-valor input { max-width: 120px; }
+.as-situacao { margin: 0 0 12px; }

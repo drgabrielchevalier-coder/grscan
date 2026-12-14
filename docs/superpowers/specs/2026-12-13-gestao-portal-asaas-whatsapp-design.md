@@ -160,3 +160,33 @@ o faturamento de cada um.
   registra "sem organização correspondente" e segue.
 - **No painel da GR Scan:** relatórios e fechamentos só consideram as cobranças `grscan-`. Na tela do Asaas, dá para
   filtrar pela descrição "GR Scan —".
+
+## 9. Complemento (13/12/2026): B3 — Asaas (cobranças, Pix no WhatsApp, boleto, assinatura e NFS-e)
+
+Pedido do dono: "vincular o Asaas para gerar pedido de pagamento, enviar QR Code Pix via WhatsApp, boletos, assinaturas
+recorrentes e nota fiscal". Decisões: mesma conta do Prótea (seção 8), **assinatura = valor fixo mensal por clínica**
+(substitui o "fechamento mensal" da seção 2), CNPJ já com o serviço de escaneamento, **ISS 6%**. A chave é digitada no
+painel e fica cifrada fora do Git; vai direto para produção (o ambiente é reconhecido pelo começo da chave:
+`$aact_prod_` produção, `$aact_hmlg_` sandbox).
+
+- **Sistema → Asaas (master):** chave de API, ambiente, teste da chave, webhook cadastrado sozinho pela API (com token
+  próprio; se o Asaas recusar, a página mostra o endereço e o token para cadastrar à mão), dados da nota fiscal (emitir
+  sozinha ao confirmar o pagamento, código e nome do serviço municipal, descrição, ISS %).
+- **Comercial → Cobranças:**
+  - lista com filtro por situação e clínica; nova cobrança (clínica, atendimento opcional, valor, vencimento, forma:
+    cliente escolhe/Pix/boleto/cartão, descrição) com a opção "enviar pelo WhatsApp agora";
+  - em cada cobrança: abrir o link de pagamento e o boleto, enviar/reenviar no WhatsApp, atualizar, receber por fora
+    (dinheiro), cancelar, emitir a nota e abrir o PDF da nota;
+  - **assinaturas:** por clínica, valor fixo mensal, dia de vencimento, forma; alterar valor; cancelar.
+- **WhatsApp:** dois modelos novos editáveis — "Cobrança" (valor, vencimento, link) e "Nota fiscal emitida". Com Pix, vai
+  a imagem do QR Code com o texto como legenda e, em seguida, o código copia e cola numa mensagem separada. Automático
+  (modelo ligado + aceite de WhatsApp da clínica): cada mensalidade criada pela assinatura e cada nota emitida. Vai para
+  o telefone da clínica (ou do dentista do atendimento, se a clínica não tiver).
+- **Ficha do atendimento:** cartão "Cobrança" com as cobranças do atendimento e o botão "Gerar cobrança" (valor do
+  atendimento já preenchido). Gerar passa o atendimento a "Faturado"; o pagamento confirmado passa a "Pago".
+- **Webhook** `/webhooks/asaas.php` (cabeçalho `asaas-access-token`), idempotente pelo id do evento; processa só o que é
+  da GR Scan (`grscan-` ou ids já guardados) e ignora o resto (Prótea).
+- **Rotina** (o mesmo cron do WhatsApp): confere no Asaas as cobranças em aberto que o webhook não atualizou e tenta de
+  novo a nota que falhou.
+- **Tabelas:** `asaas_config`, `asaas_eventos`, `cobrancas`, `assinaturas`; coluna `clinicas.asaas_cliente_id`.
+- **Testes:** Asaas falso (`tests/asaas-falso.php`), testes PHP e de navegador.

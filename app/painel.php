@@ -34,7 +34,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($titulo) . ' · Painel GR Scan</title>'
        . '<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">'
-       . '<link rel="stylesheet" href="painel.css?v=11">'
+       . '<link rel="stylesheet" href="painel.css?v=12">'
        . '</head><body' . ($admin ? ' class="com-menu"' : '') . '>';
     if (!$admin) {
         // Login e instalação: sem menu
@@ -49,6 +49,11 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
         $naoLidas = wa_nao_lidas_total();
         if (wa_configurado() && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'whatsapp-config.php') wa_rotina();
     } catch (Throwable $e) { error_log('GR Scan rotina WhatsApp: ' . $e->getMessage()); }
+    // Asaas: confere cobranças em aberto se o cron não rodou nos últimos 30 min
+    try {
+        require_once __DIR__ . '/asaas.php';
+        if (asaas_configurado() && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'asaas-config.php') asaas_rotina();
+    } catch (Throwable $e) { error_log('GR Scan rotina Asaas: ' . $e->getMessage()); }
     $atual = basename($_SERVER['SCRIPT_NAME'] ?? '');
     $master = !empty($admin['master']);
     $link = function (string $arq, string $nome, string $ico, bool $sub = true) use ($atual): string {
@@ -66,12 +71,12 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
     $nav = $link('index.php', 'Visão geral', 'inicio', false)
         . $grupo('Operação', 'operacao', ['agenda.php', 'atendimentos.php', 'clinicas.php', 'laboratorios.php'],
             $link('agenda.php', 'Agenda', '') . $link('atendimentos.php', 'Atendimentos', '') . $link('clinicas.php', 'Clínicas', '') . $link('laboratorios.php', 'Laboratórios', ''))
-        . $grupo('Comercial', 'comercial', ['orcamentos.php', 'precos.php', 'historico.php'],
+        . $grupo('Comercial', 'comercial', ['orcamentos.php', 'precos.php', 'historico.php', 'cobrancas.php'],
             $link('orcamentos.php', 'Orçamentos', '') . ($master ? $link('precos.php', 'Tabela de preços', '') : '') . $link('historico.php', 'Histórico de preços', '')
-            . $breve('Cobranças e NF (Asaas)', 'B3') . $breve('Financeiro', 'B5'))
+            . $link('cobrancas.php', 'Cobranças e NF', '') . $breve('Financeiro', 'B5'))
         . $grupo('Integrações', 'integracoes', ['whatsapp.php'], str_replace('<span>WhatsApp</span>', '<span>WhatsApp</span><span class="wa-badge" id="wa-nav-badge"' . ($naoLidas ? '' : ' hidden') . '>' . $naoLidas . '</span>', $link('whatsapp.php', 'WhatsApp', ''))
             . $breve('Portal das clínicas', 'B4') . $breve('Estoque de componentes', 'B5'))
-        . $grupo('Sistema', 'sistema', ['administradores.php', 'lixeira.php', 'whatsapp-config.php'], ($master ? $link('administradores.php', 'Administradores', '') . $link('whatsapp-config.php', 'WhatsApp · conexão', '') : '') . $link('lixeira.php', 'Lixeira', ''));
+        . $grupo('Sistema', 'sistema', ['administradores.php', 'lixeira.php', 'whatsapp-config.php', 'asaas-config.php'], ($master ? $link('administradores.php', 'Administradores', '') . $link('whatsapp-config.php', 'WhatsApp · conexão', '') . $link('asaas-config.php', 'Asaas', '') : '') . $link('lixeira.php', 'Lixeira', ''));
     $partes = preg_split('/\s+/', trim($admin['nome'])) ?: ['?'];
     $iniciais = mb_strtoupper(mb_substr($partes[0], 0, 1) . (count($partes) > 1 ? mb_substr(end($partes), 0, 1) : ''));
     $DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];

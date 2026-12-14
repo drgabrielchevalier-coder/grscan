@@ -22,6 +22,17 @@ $wa = 'https://wa.me/' . GRSCAN_WHATSAPP . '?text=' . rawurlencode('Olá! Precis
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <title>Arquivos do escaneamento · GR Scan</title>
+  <!-- Prévia do link no WhatsApp: só texto genérico, nunca dados do paciente ou do atendimento (LGPD). -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GR Scan">
+  <meta property="og:title" content="Arquivos do escaneamento · GR Scan">
+  <meta property="og:description" content="Os arquivos do escaneamento intraoral iTero estão prontos para download.">
+  <meta property="og:image" content="https://grscan.implantstore.com.br/assets/arquivos-og.jpg?v=1">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="GR Scan — arquivos do escaneamento prontos para download">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="arquivos.css?v=1">
 </head>
