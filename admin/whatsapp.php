@@ -32,7 +32,7 @@ if (isset($_GET['json'])) {
 }
 if (isset($_GET['modelo'])) {
     $a = atendimento_por_id((int)($_GET['atendimento'] ?? 0));
-    wa_json($a && isset(WA_GATILHOS[$_GET['modelo']]) ? ['ok' => true, 'texto' => wa_texto_gatilho((string)$_GET['modelo'], $a)] : ['ok' => false]);
+    wa_json($a && isset(WA_GATILHOS[$_GET['modelo']]) && !in_array($_GET['modelo'], WA_GATILHOS_FINANCEIRO, true) ? ['ok' => true, 'texto' => wa_texto_gatilho((string)$_GET['modelo'], $a)] : ['ok' => false]);
 }
 if (isset($_GET['midia'])) {
     $r = wa_midia((int)$_GET['midia']);
@@ -176,7 +176,7 @@ painel_inicio('WhatsApp', $admin); ?>
     <form method="post" enctype="multipart/form-data" class="wa-compor" id="wa-compor"><?= csrf_campo() ?><input type="hidden" name="acao" value="enviar"><input type="hidden" name="conversa" value="<?= (int)$v['id'] ?>">
       <?php if ($atds): ?>
       <div class="wa-modelos" id="wa-modelos">
-        <select id="wa-modelo-gatilho" aria-label="Modelo"><?php foreach (WA_GATILHOS as $g => $n) if ($g !== 'arquivos'): ?><option value="<?= $g ?>"><?= h($n) ?></option><?php endif; ?></select>
+        <select id="wa-modelo-gatilho" aria-label="Modelo"><?php foreach (WA_GATILHOS as $g => $n) if ($g !== 'arquivos' && !in_array($g, WA_GATILHOS_FINANCEIRO, true)): ?><option value="<?= $g ?>"><?= h($n) ?></option><?php endif; ?></select>
         <select id="wa-modelo-atd" aria-label="Atendimento"><?php foreach ($atds as $t): ?><option value="<?= (int)$t['id'] ?>"><?= h($t['numero'] . ' · ' . date('d/m/Y', strtotime($t['data_hora']))) ?></option><?php endforeach; ?></select>
         <button type="button" class="btn btn--line btn--sm" id="wa-inserir">Inserir modelo</button>
       </div>

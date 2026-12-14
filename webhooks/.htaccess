@@ -1,0 +1,6 @@
+# Webhook do Asaas: fora dos buscadores e sem listar a pasta
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+  Header always set Cache-Control "no-store"
+</IfModule>
+Options -Indexes

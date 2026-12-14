@@ -283,6 +283,78 @@ function db_migrar_gestao(PDO $pdo): void {
         texto TEXT NOT NULL
     );
     ");
+    // B3: Asaas (cobranças, assinaturas, nota fiscal)
+    $pdo->exec("
+    CREATE TABLE IF NOT EXISTS asaas_config (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        chave_cifrada TEXT NOT NULL DEFAULT '',
+        chave_fim TEXT NOT NULL DEFAULT '',
+        ambiente TEXT NOT NULL DEFAULT 'producao',
+        webhook_token TEXT NOT NULL DEFAULT '',
+        webhook_id TEXT NOT NULL DEFAULT '',
+        webhook_erro TEXT NOT NULL DEFAULT '',
+        conta TEXT NOT NULL DEFAULT '',
+        nf_auto INTEGER NOT NULL DEFAULT 1,
+        nf_servico_id TEXT NOT NULL DEFAULT '',
+        nf_servico_codigo TEXT NOT NULL DEFAULT '',
+        nf_servico_nome TEXT NOT NULL DEFAULT '',
+        nf_descricao TEXT NOT NULL DEFAULT '',
+        nf_iss REAL NOT NULL DEFAULT 6,
+        rotina_em TEXT NOT NULL DEFAULT '',
+        atualizado_em TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS asaas_eventos (
+        evento_id TEXT PRIMARY KEY,
+        evento TEXT NOT NULL,
+        recebido_em TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS assinaturas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        clinica_id INTEGER NOT NULL REFERENCES clinicas(id),
+        asaas_id TEXT,
+        descricao TEXT NOT NULL DEFAULT '',
+        valor_centavos INTEGER NOT NULL,
+        forma TEXT NOT NULL DEFAULT 'UNDEFINED',
+        dia INTEGER NOT NULL DEFAULT 10,
+        inicio TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ativa',
+        criado_por INTEGER REFERENCES admins(id),
+        criado_em TEXT NOT NULL,
+        cancelada_em TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS assinaturas_asaas ON assinaturas(asaas_id) WHERE asaas_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS cobrancas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        asaas_id TEXT,
+        clinica_id INTEGER NOT NULL REFERENCES clinicas(id),
+        atendimento_id INTEGER REFERENCES atendimentos(id) ON DELETE SET NULL,
+        assinatura_id INTEGER REFERENCES assinaturas(id),
+        descricao TEXT NOT NULL DEFAULT '',
+        valor_centavos INTEGER NOT NULL,
+        forma TEXT NOT NULL DEFAULT 'UNDEFINED',
+        vencimento TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        link TEXT NOT NULL DEFAULT '',
+        boleto_url TEXT NOT NULL DEFAULT '',
+        pago_em TEXT,
+        nf_id TEXT NOT NULL DEFAULT '',
+        nf_status TEXT NOT NULL DEFAULT '',
+        nf_numero TEXT NOT NULL DEFAULT '',
+        nf_pdf TEXT NOT NULL DEFAULT '',
+        nf_xml TEXT NOT NULL DEFAULT '',
+        nf_erro TEXT NOT NULL DEFAULT '',
+        wa_enviado_em TEXT,
+        criado_por INTEGER REFERENCES admins(id),
+        criado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS cobrancas_asaas ON cobrancas(asaas_id) WHERE asaas_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS cobrancas_clinica ON cobrancas(clinica_id);
+    CREATE INDEX IF NOT EXISTS cobrancas_atendimento ON cobrancas(atendimento_id);
+    CREATE INDEX IF NOT EXISTS cobrancas_status ON cobrancas(status);
+    ");
+    $cols = array_column($pdo->query('PRAGMA table_info(clinicas)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('asaas_cliente_id', $cols, true)) $pdo->exec("ALTER TABLE clinicas ADD COLUMN asaas_cliente_id TEXT NOT NULL DEFAULT ''");
     // Laboratórios: endereço
     $cols = array_column($pdo->query('PRAGMA table_info(laboratorios)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('endereco', $cols, true)) $pdo->exec("ALTER TABLE laboratorios ADD COLUMN endereco TEXT NOT NULL DEFAULT ''");
