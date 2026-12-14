@@ -21,7 +21,7 @@ situação do caso em tempo real, fatura e pagamento no portal, e arquivos do ca
 | Entrada | Convite (e-mail ou WhatsApp) → criar senha. Depois: e-mail + senha **ou** código de 6 dígitos no WhatsApp/e-mail |
 | Funções | Casos e arquivos · Financeiro · Pedir agendamento · Cadastro e equipe |
 | Avisos | WhatsApp atual + link do portal · sininho de novidades · e-mail opcional por pessoa (a cada evento ou resumo diário) |
-| Visual | **Claro e clínico:** fundo branco/creme com detalhes em dourado e a fonte Inter do painel, pensado primeiro para o celular |
+| Visual | **Claro, premium e minimalista**, seguindo a linguagem do Prótea na paleta GR Scan (ver §3.1) |
 | Segurança | Etapa própria depois. Desde já, toda consulta é filtrada pela clínica da sessão (base mínima e inegociável) |
 
 ## 3. O que a clínica vê
@@ -34,6 +34,29 @@ situação do caso em tempo real, fatura e pagamento no portal, e arquivos do ca
   - embaixo: Meus avisos, "Falar com a GR Scan" (WhatsApp) e Sair.
 - O menu mostra só o que o papel da pessoa pode ver. No topo ficam o sininho, o nome da pessoa e a clínica.
 - Uma única peça de código (`layout_sidebar()`) passa a servir ao painel e ao portal, para não haver duas barras para manter.
+
+**3.1 Visual (ajustado em 14/12 a partir das prévias)**
+- **Traço fino:**
+  - Inter em peso leve: títulos em ≈330, texto em ≈380 e destaques em ≈450–520, sem negrito pesado.
+  - Títulos grandes com letras mais juntas, e uma palavra em *itálico serifado* com degradê dourado ("Olá, *Mariana*"), como no Prótea.
+  - Rótulos pequenos em CAIXA ALTA espaçada.
+- **Superfícies:**
+  - barra lateral, topo e cartões em "vidro" (branco translúcido com desfoque), bordas de 1 px e sombras suaves;
+  - números dos cartões finos, em degradê escuro→dourado.
+- **Degradês e movimento:**
+  - fundo com manchas de luz dourada desfocadas que se deslocam devagar, órbitas finas e uma grade sutil;
+  - botões dourados em degradê que deslizam no hover;
+  - brilho que atravessa o cartão no hover;
+  - entrada suave dos blocos (sobe e desfoca → nítido);
+  - sininho e etapa atual do caso pulsando.
+  - Tudo é desligado para quem pede "reduzir movimento" no sistema.
+- **Celular** (compacto, não linear):
+  - cartões de resumo em grade 2×2;
+  - tabelas viram lista de cartõezinhos (linha principal + detalhes · separados + situação/botões à direita);
+  - **barra de atalhos fixa embaixo** (Início, Casos, botão central Pedir, Financeiro, Mais = menu lateral);
+  - topo enxuto;
+  - campos com 16 px para o iPhone não dar zoom, sem rolagem lateral (verificado em 390 px) e respeito à área segura do iPhone.
+- Todo esse visual fica em `clinica/portal.css`. O CSS do painel continua igual; a barra lateral compartilhada só herda as cores.
 
 **Meio de acesso das clínicas**
 - Na página `/entrar`, o cartão **"Clínica parceira"** (hoje "em breve") vira um link para `/clinica/entrar.php`, ao lado do cartão "Equipe GR Scan".
