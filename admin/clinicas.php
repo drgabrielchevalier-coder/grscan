@@ -20,14 +20,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: clinicas.php?id=' . $id . '&ok=situacao', true, 303); exit;
     } elseif ($acao === 'dentista' && $id) {
         [$did, $erros] = dentista_salvar($id, $_POST, inteiro_ou_null($_POST['dentista_id'] ?? '') ?: null, $aid);
-        if ($did) { header('Location: clinicas.php?id=' . $id . '&ok=dentista#dentistas', true, 303); exit; }
+        if ($did) { header('Location: clinicas.php?id=' . $id . '&ok=' . (!empty($_POST['dentista_id']) ? 'dentista_editado' : 'dentista') . '#dentistas', true, 303); exit; }
     } elseif ($acao === 'dentista_ativo' && $id) {
         dentista_ativar($id, (int)($_POST['dentista_id'] ?? 0), ($_POST['valor'] ?? '') === '1', $aid);
         header('Location: clinicas.php?id=' . $id . '&ok=dentista#dentistas', true, 303); exit;
     }
 }
 
-$MSG = ['salvo' => 'Cadastro salvo.', 'situacao' => 'Situação atualizada.', 'dentista' => 'Dentistas atualizados.'];
+$MSG = ['salvo' => 'Cadastro salvo.', 'situacao' => 'Situação atualizada.', 'dentista' => 'Dentistas atualizados.', 'dentista_editado' => 'Dados do dentista salvos.'];
 $regioes = regioes_ids();
 
 /* Formulário da clínica (novo ou edição); com erro, mostra o que foi digitado */
@@ -83,6 +83,11 @@ if ($id) {
     if ($c) lixeira_bloquear_ficha('clinica', $id, $admin, 'clinicas.php');
     if (!$c) { http_response_code(404); painel_inicio('Não encontrada', $admin); echo '<h1>Clínica não encontrada</h1><p><a href="clinicas.php">Voltar</a></p>'; painel_fim(); exit; }
     $dentistas = dentistas_da_clinica($id);
+    // Dentista em edição (?dentista=ID ou o que voltou com erro do formulário)
+    $erroDentista = $erros && ($_POST['acao'] ?? '') === 'dentista';
+    $dEdId = (int)($erroDentista ? ($_POST['dentista_id'] ?? 0) : ($_GET['dentista'] ?? 0));
+    $dEd = null;
+    foreach ($dentistas as $x) if ((int)$x['id'] === $dEdId) $dEd = $x;
     $st = db()->prepare('SELECT * FROM atendimentos WHERE clinica_id = ? AND excluido_em IS NULL ORDER BY data_hora DESC LIMIT 15'); $st->execute([$id]);
     $atds = $st->fetchAll();
     $erroForm = $erros && ($_POST['acao'] ?? '') === 'salvar';
@@ -106,18 +111,23 @@ if ($id) {
   <?php if (!$dentistas): ?><p class="vazio">Nenhum dentista cadastrado.</p><?php else: ?>
   <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Nome</th><th>CRO</th><th>WhatsApp</th><th>E-mail</th><th>Situação</th><th></th></tr></thead><tbody>
   <?php foreach ($dentistas as $d): ?>
-    <tr><td><?= h($d['nome']) ?></td><td><?= h($d['cro'] ?: '—') ?></td><td><?= h($d['telefone'] ? telefone_formatado($d['telefone']) : '—') ?></td><td><?= h($d['email'] ?: '—') ?></td>
+    <tr<?= $dEd && (int)$dEd['id'] === (int)$d['id'] ? ' class="linha-editando"' : '' ?>><td><?= h($d['nome']) ?></td><td><?= h($d['cro'] ?: '—') ?></td><td><?= h($d['telefone'] ? telefone_formatado($d['telefone']) : '—') ?></td><td><?= h($d['email'] ?: '—') ?></td>
       <td><span class="status"><?= $d['ativo'] ? 'ativo' : 'inativo' ?></span></td>
-      <td><form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista_ativo"><input type="hidden" name="dentista_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="valor" value="<?= $d['ativo'] ? '0' : '1' ?>">
+      <td><div class="acoes-linha"><a class="btn btn--line btn--sm" data-editar-dentista="<?= (int)$d['id'] ?>" href="clinicas.php?id=<?= $id ?>&amp;dentista=<?= (int)$d['id'] ?>#form-dentista">Editar</a>
+        <form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista_ativo"><input type="hidden" name="dentista_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="valor" value="<?= $d['ativo'] ? '0' : '1' ?>">
         <button type="submit" class="btn btn--line btn--sm"><?= $d['ativo'] ? 'Desativar' : 'Reativar' ?></button></form>
-        <?= botao_excluir('dentista', (int)$d['id'], 'btn btn--line btn--sm btn--excluir') ?></td></tr>
+        <?= botao_excluir('dentista', (int)$d['id'], 'btn btn--line btn--sm btn--excluir') ?></div></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
-  <form method="post" class="form form--linha"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista">
-    <label>Nome<input name="nome" required maxlength="120"></label>
-    <label>CRO<input name="cro" maxlength="30"></label>
-    <label>WhatsApp<input name="telefone" inputmode="tel" maxlength="25"></label>
-    <label>E-mail<input name="email" type="email" maxlength="160"></label>
-    <button type="submit" class="btn btn--line">Adicionar dentista</button>
+  <?php $vd = fn($k) => h($erroDentista ? ($_POST[$k] ?? '') : ($dEd[$k] ?? ''));
+  if ($dEd): ?><h3 class="dentista-editar-titulo">Editar dentista: <?= h($dEd['nome']) ?></h3><?php endif; ?>
+  <form method="post" class="form form--linha" id="form-dentista"><?= csrf_campo() ?><input type="hidden" name="acao" value="dentista">
+    <?php if ($dEd): ?><input type="hidden" name="dentista_id" value="<?= (int)$dEd['id'] ?>"><?php endif; ?>
+    <label>Nome<input name="nome" required maxlength="120" value="<?= $vd('nome') ?>"<?= $dEd ? ' autofocus' : '' ?>></label>
+    <label>CRO<input name="cro" maxlength="30" value="<?= $vd('cro') ?>"></label>
+    <label>WhatsApp<input name="telefone" inputmode="tel" maxlength="25" value="<?= $erroDentista ? h($_POST['telefone'] ?? '') : h(($dEd['telefone'] ?? '') !== '' ? telefone_formatado($dEd['telefone']) : '') ?>"></label>
+    <label>E-mail<input name="email" type="email" maxlength="160" value="<?= $vd('email') ?>"></label>
+    <?php if ($dEd): ?><button type="submit" class="btn btn--gold" id="dentista-salvar">Salvar alterações</button><a class="btn btn--line" href="clinicas.php?id=<?= $id ?>#dentistas">Cancelar</a>
+    <?php else: ?><button type="submit" class="btn btn--line">Adicionar dentista</button><?php endif; ?>
   </form>
 </section>
 <section class="cartao">
