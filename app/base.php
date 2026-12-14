@@ -355,6 +355,19 @@ function db_migrar_gestao(PDO $pdo): void {
     ");
     $cols = array_column($pdo->query('PRAGMA table_info(clinicas)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('asaas_cliente_id', $cols, true)) $pdo->exec("ALTER TABLE clinicas ADD COLUMN asaas_cliente_id TEXT NOT NULL DEFAULT ''");
+    // Recuperação de senha do painel: link de uso único por e-mail (guarda só o hash do código)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS senha_recuperacao (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        admin_id INTEGER NOT NULL REFERENCES admins(id),
+        token_hash TEXT NOT NULL UNIQUE,
+        expira_em INTEGER NOT NULL,
+        usado_em TEXT,
+        criado_em TEXT NOT NULL
+    )");
+    // Clínicas: pessoa física/jurídica e endereço completo (CEP) para a nota fiscal
+    foreach (['pessoa', 'cep', 'numero', 'complemento', 'bairro', 'uf'] as $col)
+        if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE clinicas ADD COLUMN $col TEXT NOT NULL DEFAULT ''");
+    if (!in_array('pessoa', $cols, true)) $pdo->exec("UPDATE clinicas SET pessoa = CASE WHEN length(documento) = 11 THEN 'PF' ELSE 'PJ' END");
     // Laboratórios: endereço
     $cols = array_column($pdo->query('PRAGMA table_info(laboratorios)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('endereco', $cols, true)) $pdo->exec("ALTER TABLE laboratorios ADD COLUMN endereco TEXT NOT NULL DEFAULT ''");

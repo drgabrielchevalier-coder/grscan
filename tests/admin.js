@@ -249,10 +249,36 @@ async function codigo(seg) {
     await p.fill("[name=atual]", "senha-errada-qualquer"); await p.fill("[name=nova]", "nova-senha-forte-789"); await p.click("button >> text=Trocar minha senha");
     ok("trocar senha: exige a senha atual", await p.isVisible(".aviso--erro"));
 
-    // ---------- Bloqueio (por último: bloqueia este e-mail por 15 min) ----------
+    // ---------- Esqueci minha senha ----------
     await p.click("button.sair"); await p.waitForURL(/entrar\.php/);
-    for (let i = 0; i < 5; i++) { await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", "errada" + i); await p.click("button[type=submit]"); }
+    await p.click("#esqueci"); await p.waitForURL(/recuperar\.php/);
+    await p.fill("#form-recuperar [name=email]", "ninguem@exemplo.test"); await p.click("#form-recuperar button");
+    ok("esqueci: e-mail desconhecido recebe a mesma resposta", (await p.textContent("main")).includes("Confira seu e-mail") && !fs.existsSync(path.join(DADOS, "ultimo-email-teste.txt")));
+    await p.goto(BASE + "/admin/recuperar.php");
+    await p.fill("#form-recuperar [name=email]", EMAIL); await p.click("#form-recuperar button");
+    const mail = fs.readFileSync(path.join(DADOS, "ultimo-email-teste.txt"), "utf8");
+    const linkRec = (mail.match(/http:\/\/127\.0\.0\.1:\d+\/admin\/recuperar\.php\?t=[0-9a-f]{64}/) || [""])[0];
+    ok("esqueci: e-mail com o link de uso único", linkRec !== "" && mail.includes("30 minutos"), mail.slice(0, 200));
+    const SENHA_NOVA = "senha-nova-recuperada-456";
+    await p.goto(linkRec);
+    await p.fill("#form-nova-senha [name=senha]", SENHA_NOVA); await p.fill("#form-nova-senha [name=senha2]", SENHA_NOVA); await p.fill("#form-nova-senha [name=codigo]", "000000");
+    await p.click("#form-nova-senha button");
+    ok("esqueci: exige o código do autenticador", (await p.textContent(".aviso--erro")).includes("autenticador"));
+    await p.fill("#form-nova-senha [name=senha]", SENHA_NOVA); await p.fill("#form-nova-senha [name=senha2]", SENHA_NOVA); await p.fill("#form-nova-senha [name=codigo]", await codigo(segredo));
+    await p.click("#form-nova-senha button");
+    ok("esqueci: senha nova salva", (await p.textContent("main")).includes("Senha alterada"));
+    await p.goto(linkRec);
+    ok("esqueci: o link não vale de novo", (await p.textContent("main")).includes("venceu ou já foi usado"));
+    await p.goto(BASE + "/admin/entrar.php");
     await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA); await p.click("button[type=submit]");
+    ok("esqueci: a senha antiga não vale mais", await p.isVisible(".aviso--erro"));
+    await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA_NOVA); await p.click("button[type=submit]");
+    ok("esqueci: entra com a senha nova (e ainda pede o código)", await p.isVisible("[name=codigo]"));
+
+    // ---------- Bloqueio (por último: bloqueia este e-mail por 15 min) ----------
+    await p.context().clearCookies(); await p.goto(BASE + "/admin/entrar.php");
+    for (let i = 0; i < 5; i++) { await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", "errada" + i); await p.click("button[type=submit]"); }
+    await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA_NOVA); await p.click("button[type=submit]");
     ok("bloqueio: 5 erros bloqueiam até a senha certa", (await p.textContent(".aviso--erro")).includes("Muitas tentativas") && !(await p.isVisible("[name=codigo]")));
     ok("painel: sem erros de JS", erros.length === 0, erros.join(" | "));
   } catch (e) {

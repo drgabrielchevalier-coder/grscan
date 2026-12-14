@@ -89,6 +89,7 @@ if ($pre && $etapa === 'totp_config') { ?>
     <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
     <button type="submit" class="btn btn--gold">Continuar</button>
   </form>
+  <p class="dica"><a href="recuperar.php" id="esqueci">Esqueci minha senha</a></p>
 <?php }
 echo '</section>';
 painel_fim();
