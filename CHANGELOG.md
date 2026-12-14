@@ -1,5 +1,17 @@
 # Registro de alterações — GR Scan
 
+## 2.17 — 14/12/2026 — Banco de dados MySQL (etapa 0 do portal das clínicas)
+- Nova página **Sistema → Banco de dados** (só o master), em 3 passos:
+  1. **Conexão:** servidor `localhost`, porta, nome do banco, usuário e senha do MySQL da Hostinger. A página testa antes de salvar.
+     A senha fica num arquivo fora do site (`grscan-dados/banco.php`, só o dono lê) e nunca volta para a tela.
+  2. **Copiar os dados** (ensaio): copia tudo e mostra a conferência tabela por tabela (SQLite × MySQL).
+  3. **Ligar o MySQL:** copia de novo na hora, com o banco travado para não perder nada, confere e só então troca.
+     Se algo não bater, nada muda.
+- **Voltar ao SQLite** fica disponível para emergência, com confirmação. O arquivo antigo continua guardado como cópia de segurança.
+- O sistema inteiro (painel, orçamento do site, WhatsApp, Asaas e rotinas) funciona igual nos dois bancos.
+  Todos os testes rodam nos dois.
+- Agenda: novo status **Pré-agendado**, com borda tracejada, para os pedidos que vão chegar pelo portal e pela atendente virtual.
+
 ## 2.16 — 14/12/2026 — Início do painel: recebido no mês e data dos preços
 - O cartão "Valor orçado no mês" virou **Recebido no mês**. Ele soma as cobranças pagas no mês (pelo Asaas ou
   registradas por fora) e os atendimentos marcados como "Pago" no mês que não têm cobrança, sem contar duas vezes.

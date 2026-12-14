@@ -63,7 +63,7 @@ function componentes_mesma_marca(string $marca, string $scanBody, string $tibase
 
 function atendimento_numero_novo(): string {
     $ano = date('Y');
-    $st = db()->prepare("SELECT numero FROM (SELECT numero FROM atendimentos UNION ALL SELECT numero FROM numeros_apagados) WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
+    $st = db()->prepare("SELECT numero FROM (SELECT numero FROM atendimentos UNION ALL SELECT numero FROM numeros_apagados) AS t WHERE numero LIKE ? ORDER BY numero DESC LIMIT 1");
     $st->execute(["ATD-$ano-%"]);
     $ult = (string)$st->fetchColumn();
     $n = $ult ? (int)substr($ult, -5) + 1 : 1;

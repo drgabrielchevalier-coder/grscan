@@ -76,7 +76,8 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.waitForLoadState();
     const html = await p.content();
     ok("conexão: chave não aparece na página", !html.includes("chave-teste"));
-    const dbTxt = fs.readFileSync(path.join(DADOS, fs.readdirSync(DADOS).find((f) => /\.(sqlite|db)$/.test(f))));
+    // Lê a configuração gravada no banco em uso (SQLite ou MySQL)
+    const dbTxt = require("child_process").execFileSync("php", ["-r", `require "${RAIZ}/app/base.php"; echo json_encode(db()->query("SELECT * FROM wa_config")->fetchAll());`], { env: { ...process.env, GRSCAN_DADOS: DADOS } }).toString();
     ok("conexão: chave não fica em texto puro no banco", !dbTxt.includes("chave-teste"));
     ok("conexão: chave fora do Git (arquivo em grscan-dados)", fs.existsSync(path.join(DADOS, "wa-chave.key")));
     await p.click("#wa-conectar");

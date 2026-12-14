@@ -49,7 +49,7 @@ function banco_conectar_mysql(array $c): GrPDO {
     ]);
     $pdo->mysql = true;
     // || concatena (como no SQLite) e sem modo estrito (o SQLite também aceita e ajusta); fuso de São Paulo
-    $pdo->exec("SET SESSION sql_mode = 'PIPES_AS_CONCAT,NO_ENGINE_SUBSTITUTION', time_zone = '-03:00', NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
+    $pdo->exec("SET SESSION sql_mode = 'PIPES_AS_CONCAT,NO_ENGINE_SUBSTITUTION,NO_BACKSLASH_ESCAPES', time_zone = '-03:00', NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
     return $pdo;
 }
 
@@ -68,6 +68,7 @@ function db_e_mysql(PDO $pdo): bool { return $pdo instanceof GrPDO && $pdo->mysq
 
 function sql_mysql(string $sql): string {
     if (stripos($sql, 'PRAGMA') === 0) return 'SELECT 1';
+    if (preg_match('/^\s*BEGIN(\s+(IMMEDIATE|EXCLUSIVE|DEFERRED))?\s*(TRANSACTION)?\s*$/i', $sql)) return 'START TRANSACTION';
     $sql = preg_replace('/\bINSERT\s+OR\s+IGNORE\b/i', 'INSERT IGNORE', $sql);
     $sql = preg_replace('/\bINSERT\s+OR\s+REPLACE\b/i', 'REPLACE', $sql);
     $sql = preg_replace('/\s+COLLATE\s+NOCASE\b/i', '', $sql);
@@ -81,6 +82,12 @@ function sql_mysql(string $sql): string {
 }
 
 /* ---------- Esquema (DDL) ---------- */
+
+/* Tabelas do banco (SQLite ou MySQL) */
+function db_tabelas(PDO $pdo): array {
+    if (db_e_mysql($pdo)) return array_map('strval', $pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name')->fetchAll(PDO::FETCH_COLUMN));
+    return $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
+}
 
 /* Colunas de uma tabela */
 function db_colunas(PDO $pdo, string $tabela): array {
@@ -186,7 +193,8 @@ function banco_contagens(PDO $pdo, array $tabelas): array {
 }
 
 /* Copia todas as tabelas do SQLite atual para o MySQL e confere as contagens. Devolve [erro|null, relatório]. */
-function banco_copiar_para_mysql(array $cfg, bool $substituir = false): array {
+/* $aoTerminar roda ainda com o SQLite travado, só se a cópia conferiu (usado para ligar o MySQL sem perder nada no intervalo) */
+function banco_copiar_para_mysql(array $cfg, bool $substituir = false, ?callable $aoTerminar = null): array {
     @set_time_limit(600);
     try { $dst = banco_conectar_mysql($cfg); } catch (Throwable $e) { return ['Não conectou no MySQL: ' . banco_erro_amigavel($e), []]; }
     $src = banco_conectar_sqlite();
@@ -194,13 +202,14 @@ function banco_copiar_para_mysql(array $cfg, bool $substituir = false): array {
     $GLOBALS['__sem_sementes'] = true;
     try { db_migrar($dst); } finally { unset($GLOBALS['__sem_sementes']); }
     $tabelas = banco_tabelas_sqlite($src);
-    $jaTem = array_sum(banco_contagens($dst, $tabelas));
+    // Linhas criadas pela própria migração (configuração padrão) não contam como "dados"
+    $jaTem = array_sum(array_diff_key(banco_contagens($dst, $tabelas), array_flip(['ia_config', 'sementes'])));
     if ($jaTem > 0 && !$substituir) return ['O banco MySQL já tem dados (' . $jaTem . ' linhas). Marque "substituir" para apagar e copiar de novo.', []];
     $src->exec('BEGIN IMMEDIATE'); // ninguém grava no SQLite durante a cópia
     try {
         $dst->exec('SET FOREIGN_KEY_CHECKS = 0');
         foreach ($tabelas as $t) {
-            if ($substituir) $dst->exec("DELETE FROM `$t`");
+            $dst->exec("DELETE FROM `$t`"); // vazio (ou "substituir" marcado): começa limpo
             $cols = array_values(array_intersect(db_colunas($src, $t), db_colunas($dst, $t)));
             if (!$cols) continue;
             $lista = implode(', ', array_map(fn($c) => "`$c`", $cols));
@@ -219,6 +228,7 @@ function banco_copiar_para_mysql(array $cfg, bool $substituir = false): array {
         $a = banco_contagens($src, $tabelas); $b = banco_contagens($dst, $tabelas);
         $dif = array_keys(array_filter($a, fn($n, $t) => $n !== $b[$t], ARRAY_FILTER_USE_BOTH));
         if ($dif) return ['As contagens não bateram em: ' . implode(', ', $dif) . '. Nada foi trocado: o painel continua no SQLite.', ['origem' => $a, 'destino' => $b]];
+        if ($aoTerminar) $aoTerminar();
         return [null, ['origem' => $a, 'destino' => $b]];
     } catch (Throwable $e) {
         return ['A cópia parou: ' . banco_erro_amigavel($e) . ' Nada foi trocado: o painel continua no SQLite.', []];
@@ -241,4 +251,63 @@ function banco_zerar_mysql(PDO $pdo): void {
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
     foreach ($pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN) as $t) $pdo->exec("DROP TABLE IF EXISTS `$t`");
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+}
+
+/* ---------- Página Sistema → Banco de dados ---------- */
+
+function banco_auditar(int $adminId, string $acao, array $d): void {
+    if (function_exists('auditar')) auditar($adminId ?: null, $acao, $d);
+}
+
+/* Valida o formulário; senha vazia mantém a gravada. Devolve [config|null, erro|null] */
+function banco_form(array $p): array {
+    $atual = banco_config();
+    $c = ['host' => trim((string)($p['host'] ?? '')) ?: 'localhost', 'porta' => (int)($p['porta'] ?? 3306) ?: 3306,
+        'banco' => trim((string)($p['banco'] ?? '')), 'usuario' => trim((string)($p['usuario'] ?? '')),
+        'senha' => (string)($p['senha'] ?? '') !== '' ? (string)$p['senha'] : (string)($atual['senha'] ?? ''), 'ativo' => false];
+    if (!preg_match('/^[\w.\-]{1,120}$/', $c['host'])) return [null, 'Servidor inválido (na Hostinger é "localhost").'];
+    if ($c['porta'] < 1 || $c['porta'] > 65535) return [null, 'Porta inválida (normalmente 3306).'];
+    if (!preg_match('/^\w{1,64}$/', $c['banco'])) return [null, 'Informe o nome do banco (ex.: u123456789_grscan).'];
+    if (!preg_match('/^[\w.\-]{1,80}$/', $c['usuario'])) return [null, 'Informe o usuário do banco (ex.: u123456789_grscan).'];
+    if ($c['senha'] === '') return [null, 'Informe a senha do banco.'];
+    return [$c, null];
+}
+
+/* Conecta e devolve [versão|null, erro|null] */
+function banco_testar(array $c): array {
+    try { $pdo = banco_conectar_mysql($c); return [(string)$pdo->query('SELECT VERSION()')->fetchColumn(), null]; }
+    catch (Throwable $e) { return [null, banco_erro_amigavel($e)]; }
+}
+
+/* Contagens do SQLite e do MySQL, lado a lado */
+function banco_comparar(array $c): array {
+    $src = banco_conectar_sqlite();
+    $tabelas = banco_tabelas_sqlite($src);
+    $a = banco_contagens($src, $tabelas);
+    try { $dst = banco_conectar_mysql($c); $existem = db_tabelas($dst); }
+    catch (Throwable $e) { return ['erro' => banco_erro_amigavel($e), 'linhas' => []]; }
+    $linhas = [];
+    foreach ($tabelas as $t) {
+        $n = in_array($t, $existem, true) ? (int)$dst->query("SELECT COUNT(*) FROM `$t`")->fetchColumn() : null;
+        $linhas[$t] = ['origem' => $a[$t], 'destino' => $n, 'ok' => $n === $a[$t]];
+    }
+    return ['erro' => null, 'linhas' => $linhas, 'iguais' => !array_filter($linhas, fn($l) => !$l['ok'])];
+}
+
+/* Liga o MySQL: copia de novo na hora (com o SQLite travado, para não perder o que mudou depois do ensaio),
+   confere tabela por tabela e só então troca. Devolve erro ou null. */
+function banco_ligar(int $adminId): ?string {
+    $c = banco_config();
+    if (empty($c['banco'])) return 'Salve a conexão primeiro.';
+    banco_auditar($adminId, 'banco_ligado', ['banco' => $c['banco']]);
+    [$erro] = banco_copiar_para_mysql($c, true, fn() => banco_config_gravar(['ativo' => true, 'desde' => date('Y-m-d H:i:s')] + $c));
+    db_resetar();
+    return $erro;
+}
+
+function banco_desligar(int $adminId): void {
+    $c = banco_config();
+    banco_auditar($adminId, 'banco_desligado', ['banco' => $c['banco'] ?? '']);
+    banco_config_gravar(['ativo' => false] + $c);
+    db_resetar();
 }

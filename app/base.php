@@ -29,11 +29,8 @@ function config_local(): array {
 
 function db(): PDO {
     if (isset($GLOBALS['__grscan_db'])) return $GLOBALS['__grscan_db'];
-    $pdo = new PDO('sqlite:' . pasta_dados() . '/grscan.sqlite', null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-    $pdo->exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+    require_once __DIR__ . '/banco.php';
+    $pdo = banco_mysql_ativo() ? banco_conectar_mysql(banco_config()) : banco_conectar_sqlite();
     db_migrar($pdo);
     return $GLOBALS['__grscan_db'] = $pdo;
 }
@@ -42,7 +39,8 @@ function db(): PDO {
 function db_resetar(): void { unset($GLOBALS['__grscan_db']); }
 
 function db_migrar(PDO $pdo): void {
-    $pdo->exec("
+    require_once __DIR__ . '/banco.php';
+    db_ddl($pdo, "
     CREATE TABLE IF NOT EXISTS admins (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -92,9 +90,9 @@ function db_migrar(PDO $pdo): void {
     CREATE INDEX IF NOT EXISTS tentativas_chave ON tentativas_login(chave, criado_em);
     ");
     // Colunas acrescentadas depois da primeira versão
-    $cols = array_column($pdo->query('PRAGMA table_info(admins)')->fetchAll(PDO::FETCH_ASSOC), 'name');
-    if (!in_array('totp_ultimo', $cols, true)) $pdo->exec('ALTER TABLE admins ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0');
-    if (!in_array('master', $cols, true)) $pdo->exec('ALTER TABLE admins ADD COLUMN master INTEGER NOT NULL DEFAULT 0');
+    $cols = db_colunas($pdo, 'admins');
+    if (!in_array('totp_ultimo', $cols, true)) db_coluna_garantir($pdo, 'admins', 'totp_ultimo', "INTEGER NOT NULL DEFAULT 0");
+    if (!in_array('master', $cols, true)) db_coluna_garantir($pdo, 'admins', 'master', 'INTEGER NOT NULL DEFAULT 0');
     // O e-mail master vira master; sem ele, o administrador ativo mais antigo (ninguém fica sem acesso)
     $pdo->prepare('UPDATE admins SET master = 1 WHERE email = ? AND master = 0')->execute([GRSCAN_MASTER_EMAIL]);
     if ((int)$pdo->query('SELECT COUNT(*) FROM admins WHERE master = 1')->fetchColumn() === 0) {
@@ -105,7 +103,7 @@ function db_migrar(PDO $pdo): void {
 
 /* Gestão (etapa B1): clínicas, dentistas, laboratórios, atendimentos e componentes por implante */
 function db_migrar_gestao(PDO $pdo): void {
-    $pdo->exec("
+    db_ddl($pdo, "
     CREATE TABLE IF NOT EXISTS clinicas (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         nome TEXT NOT NULL,
@@ -284,7 +282,7 @@ function db_migrar_gestao(PDO $pdo): void {
     );
     ");
     // B3: Asaas (cobranças, assinaturas, nota fiscal)
-    $pdo->exec("
+    db_ddl($pdo, "
     CREATE TABLE IF NOT EXISTS asaas_config (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         chave_cifrada TEXT NOT NULL DEFAULT '',
@@ -353,10 +351,10 @@ function db_migrar_gestao(PDO $pdo): void {
     CREATE INDEX IF NOT EXISTS cobrancas_atendimento ON cobrancas(atendimento_id);
     CREATE INDEX IF NOT EXISTS cobrancas_status ON cobrancas(status);
     ");
-    $cols = array_column($pdo->query('PRAGMA table_info(clinicas)')->fetchAll(PDO::FETCH_ASSOC), 'name');
-    if (!in_array('asaas_cliente_id', $cols, true)) $pdo->exec("ALTER TABLE clinicas ADD COLUMN asaas_cliente_id TEXT NOT NULL DEFAULT ''");
+    $cols = db_colunas($pdo, 'clinicas');
+    if (!in_array('asaas_cliente_id', $cols, true)) db_coluna_garantir($pdo, 'clinicas', 'asaas_cliente_id', "TEXT NOT NULL DEFAULT ''");
     // Recuperação de senha do painel: link de uso único por e-mail (guarda só o hash do código)
-    $pdo->exec("CREATE TABLE IF NOT EXISTS senha_recuperacao (
+    db_ddl($pdo, "CREATE TABLE IF NOT EXISTS senha_recuperacao (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         admin_id INTEGER NOT NULL REFERENCES admins(id),
         token_hash TEXT NOT NULL UNIQUE,
@@ -365,7 +363,7 @@ function db_migrar_gestao(PDO $pdo): void {
         criado_em TEXT NOT NULL
     )");
     // IA de resposta no WhatsApp (atendente virtual): configuração, uso e estado por conversa
-    $pdo->exec("CREATE TABLE IF NOT EXISTS ia_config (
+    db_ddl($pdo, "CREATE TABLE IF NOT EXISTS ia_config (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         chave_cifrada TEXT NOT NULL DEFAULT '',
         chave_fim TEXT NOT NULL DEFAULT '',
@@ -379,7 +377,7 @@ function db_migrar_gestao(PDO $pdo): void {
         atualizado_em TEXT NOT NULL DEFAULT ''
     )");
     $pdo->exec("INSERT OR IGNORE INTO ia_config (id) VALUES (1)");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS ia_uso (
+    db_ddl($pdo, "CREATE TABLE IF NOT EXISTS ia_uso (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         conversa_id INTEGER,
         resultado TEXT NOT NULL,
@@ -389,33 +387,33 @@ function db_migrar_gestao(PDO $pdo): void {
         ms INTEGER NOT NULL DEFAULT 0,
         criado_em TEXT NOT NULL
     )");
-    $cols = array_column($pdo->query('PRAGMA table_info(wa_conversas)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    $cols = db_colunas($pdo, 'wa_conversas');
     foreach (['ia_estado' => "TEXT NOT NULL DEFAULT 'ativa'", 'ia_motivo' => "TEXT NOT NULL DEFAULT ''", 'ia_pausa_ate' => "TEXT NOT NULL DEFAULT ''",
         'ia_trava_em' => "TEXT NOT NULL DEFAULT ''", 'ia_seguidas' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $tipo)
-        if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE wa_conversas ADD COLUMN $col $tipo");
-    $cols = array_column($pdo->query('PRAGMA table_info(clinicas)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+        if (!in_array($col, $cols, true)) db_coluna_garantir($pdo, 'wa_conversas', $col, $tipo);
+    $cols = db_colunas($pdo, 'clinicas');
     // Clínicas: pessoa física/jurídica e endereço completo (CEP) para a nota fiscal
     foreach (['pessoa', 'cep', 'numero', 'complemento', 'bairro', 'uf'] as $col)
-        if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE clinicas ADD COLUMN $col TEXT NOT NULL DEFAULT ''");
+        if (!in_array($col, $cols, true)) db_coluna_garantir($pdo, 'clinicas', $col, "TEXT NOT NULL DEFAULT ''");
     if (!in_array('pessoa', $cols, true)) $pdo->exec("UPDATE clinicas SET pessoa = CASE WHEN length(documento) = 11 THEN 'PF' ELSE 'PJ' END");
     // Laboratórios: endereço
-    $cols = array_column($pdo->query('PRAGMA table_info(laboratorios)')->fetchAll(PDO::FETCH_ASSOC), 'name');
-    if (!in_array('endereco', $cols, true)) $pdo->exec("ALTER TABLE laboratorios ADD COLUMN endereco TEXT NOT NULL DEFAULT ''");
+    $cols = db_colunas($pdo, 'laboratorios');
+    if (!in_array('endereco', $cols, true)) db_coluna_garantir($pdo, 'laboratorios', 'endereco', "TEXT NOT NULL DEFAULT ''");
     db_sementes($pdo);
     // Lixeira: cada item excluído guarda quando e em qual exclusão (para restaurar tudo que saiu junto)
     foreach (['orcamentos', 'atendimentos', 'clinicas', 'dentistas', 'laboratorios'] as $t) {
-        $cols = array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(PDO::FETCH_ASSOC), 'name');
+        $cols = db_colunas($pdo, $t);
         if (!in_array('excluido_em', $cols, true)) {
-            $pdo->exec("ALTER TABLE $t ADD COLUMN excluido_em TEXT");
-            $pdo->exec("ALTER TABLE $t ADD COLUMN exclusao_id INTEGER");
+            db_coluna_garantir($pdo, $t, 'excluido_em', 'TEXT');
+            db_coluna_garantir($pdo, $t, 'exclusao_id', 'INTEGER');
         }
     }
 }
 
 /* Dados iniciais aplicados uma única vez por banco (ex.: laboratórios conectados no myiTero) */
 function db_sementes(PDO $pdo): void {
-    $pdo->exec('CREATE TABLE IF NOT EXISTS sementes (nome TEXT PRIMARY KEY, aplicado_em TEXT NOT NULL)');
-    if (getenv('GRSCAN_SEM_SEMENTES')) return;
+    db_ddl($pdo, 'CREATE TABLE IF NOT EXISTS sementes (nome TEXT PRIMARY KEY, aplicado_em TEXT NOT NULL)');
+    if (getenv('GRSCAN_SEM_SEMENTES') || !empty($GLOBALS['__sem_sementes'])) return;
     $semente = 'laboratorios-itero-2026-12';
     $st = $pdo->prepare('SELECT 1 FROM sementes WHERE nome = ?'); $st->execute([$semente]);
     if ($st->fetchColumn()) return;
