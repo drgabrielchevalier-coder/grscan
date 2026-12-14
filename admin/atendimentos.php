@@ -1,7 +1,7 @@
 <?php
 /* Atendimentos: lista com filtros, novo (inclusive a partir de orçamento), ficha com implantes, status e linha do tempo. */
 require __DIR__ . '/../app/painel.php';
-require __DIR__ . '/../app/whatsapp.php';
+require __DIR__ . '/../app/asaas.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
@@ -160,6 +160,25 @@ function cartao_arquivos(array $a, array $itens): void {
 <?php }
 
 /* Cartão "WhatsApp" da ficha: envio direto (manual) dos modelos e histórico */
+/* Cobranças do atendimento no Asaas e botão para gerar */
+function cartao_cobranca(array $a): void {
+    $lista = cobrancas_listar(['atendimento' => (int)$a['id']]);
+    $aberta = (bool)array_filter($lista, fn($c) => in_array($c['status'], ASAAS_ABERTOS, true) || in_array($c['status'], ASAAS_PAGOS, true)); ?>
+<section class="cartao" id="cobranca">
+  <h2>Cobrança</h2>
+  <?php if ($lista): ?><div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Vencimento</th><th>Valor</th><th>Situação</th><th>Nota</th></tr></thead><tbody>
+    <?php foreach ($lista as $c): ?><tr><td><a href="cobrancas.php?id=<?= (int)$c['id'] ?>"><?= h(date('d/m/Y', strtotime($c['vencimento']))) ?></a></td>
+      <td class="nowrap"><?= h(brl_painel((int)$c['valor_centavos'])) ?></td><td><?= h(ASAAS_STATUS[$c['status']] ?? $c['status']) ?></td>
+      <td><?= $c['nf_pdf'] !== '' ? '<a href="' . h($c['nf_pdf']) . '" target="_blank" rel="noopener">NF ' . h($c['nf_numero']) . '</a>' : h(ASAAS_NF_STATUS[$c['nf_status']] ?? '') ?></td></tr>
+    <?php endforeach; ?></tbody></table></div><?php endif; ?>
+  <?php if ($a['status'] === 'cancelado'): ?><p class="vazio">Atendimento cancelado.</p>
+  <?php elseif (!asaas_configurado()): ?><p class="vazio">O Asaas ainda não está configurado (Sistema → Asaas).</p>
+  <?php elseif (!$aberta): ?><a class="btn btn--gold" id="atd-cobrar" href="cobrancas.php?atendimento=<?= (int)$a['id'] ?>#nova">Gerar cobrança (Pix, boleto ou cartão)</a>
+    <p class="dica">O valor do atendimento já vem preenchido. Gerar passa o atendimento a "Faturado"; o pagamento confirmado passa a "Pago" e emite a nota.</p><?php endif; ?>
+</section>
+<?php }
+
 function cartao_whatsapp(array $a, array $admin): void {
     $id = (int)$a['id'];
     $hist = wa_mensagens_atendimento($id);
@@ -299,7 +318,7 @@ if ($id) {
       <td><?= h($it['tibase'] ?: '—') ?><?= (int)$it['mesma_marca'] ? '' : '<br><span class="alerta-marca">outra marca: confirmar com a clínica</span>' ?></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
-<?php cartao_arquivos($a, $itens); cartao_whatsapp($a, $admin); ?>
+<?php cartao_arquivos($a, $itens); cartao_cobranca($a); cartao_whatsapp($a, $admin); ?>
 <details class="cartao" id="editar"<?= $erroEditar ? ' open' : '' ?>>
   <summary><h2>Editar atendimento</h2></summary>
   <?= $erroEditar ? aviso('Não foi salvo. Corrija e salve de novo: ' . implode(' ', $erros)) : '' ?>
