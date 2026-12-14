@@ -76,6 +76,15 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     await p.fill("#dentistas [name=nome]", "Dra. Ana"); await p.fill("#dentistas [name=cro]", "RJ-123");
     await p.click("button >> text=Adicionar dentista");
     ok("clínica: dentista adicionado", (await p.textContent("#dentistas")).includes("Dra. Ana"));
+    await p.click('#dentistas [data-editar-dentista]'); await p.waitForSelector("#dentista-salvar");
+    await foto("gestao-dentista-editar");
+    ok("dentista: editar carrega os dados no formulário", (await p.inputValue("#form-dentista [name=nome]")) === "Dra. Ana" && (await p.inputValue("#form-dentista [name=cro]")) === "RJ-123");
+    await p.fill("#form-dentista [name=email]", "email-errado"); await p.evaluate(() => document.querySelector("#form-dentista [name=email]").type = "text");
+    await p.fill("#form-dentista [name=cro]", "RJ-456"); await p.click("#dentista-salvar"); await p.waitForLoadState();
+    ok("dentista: erro mantém o que foi digitado e continua editando", (await p.isVisible(".aviso--erro")) && (await p.inputValue("#form-dentista [name=cro]")) === "RJ-456" && await p.isVisible("#dentista-salvar"));
+    await p.fill("#form-dentista [name=email]", "ana@clinica.test"); await p.click("#dentista-salvar"); await p.waitForURL(/ok=dentista_editado/);
+    const linhaAna = await p.textContent('#dentistas tr:has-text("Dra. Ana")');
+    ok("dentista: alterações salvas, sem criar outro", linhaAna.includes("RJ-456") && linhaAna.includes("ana@clinica.test") && (await p.locator('#dentistas tbody tr:has-text("Dra. Ana")').count()) === 1 && await p.isVisible("button >> text=Adicionar dentista"));
     const clinicaUrl = p.url().replace(/[&#].*$/, "");
     await foto("gestao-clinica");
 

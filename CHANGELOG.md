@@ -1,5 +1,9 @@
 # Registro de alterações — GR Scan
 
+## 2.15 — 14/12/2026 — Editar dentista
+- Na ficha da clínica, cada dentista tem o botão **Editar**: os dados (nome, CRO, WhatsApp, e-mail) vão para o
+  formulário, que vira "Salvar alterações" (com "Cancelar"). Com erro, o que foi digitado continua na tela.
+
 ## 2.14 — 14/12/2026 — Login sem bloqueio de 15 minutos
 - A pedido do dono do site, saiu o bloqueio de 15 minutos depois de erros, no login, no código do autenticador,
   no "Esqueci minha senha" e na instalação. Agora cada erro só demora 1 segundo para responder, o que impede um robô

@@ -430,3 +430,7 @@ input, select, textarea { background: #fff; }
 @media (max-width: 640px) { .form--grade .cli-rua { grid-column: auto; } }
 .form--clinica { align-items: start; }
 .pessoa .check { white-space: nowrap; }
+.acoes-linha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; white-space: normal; }
+.acoes-linha form { margin: 0; }
+.linha-editando td { background: var(--panel-2); }
+.dentista-editar-titulo { margin: 18px 0 4px; }
