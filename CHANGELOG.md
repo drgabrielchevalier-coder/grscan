@@ -1,5 +1,11 @@
 # Registro de alterações — GR Scan
 
+## 2.16 — 14/12/2026 — Início do painel: recebido no mês e data dos preços
+- O cartão "Valor orçado no mês" virou **Recebido no mês**. Ele soma as cobranças pagas no mês (pelo Asaas ou
+  registradas por fora) e os atendimentos marcados como "Pago" no mês que não têm cobrança, sem contar duas vezes.
+  O cartão abre as cobranças pagas.
+- O cartão "versão N" virou **Preços atualizados em** e mostra a data da tabela vigente. Ele abre a tabela de preços.
+
 ## 2.15 — 14/12/2026 — Editar dentista
 - Na ficha da clínica, cada dentista tem o botão **Editar**: os dados (nome, CRO, WhatsApp, e-mail) vão para o
   formulário, que vira "Salvar alterações" (com "Cancelar"). Com erro, o que foi digitado continua na tela.

@@ -434,3 +434,6 @@ input, select, textarea { background: #fff; }
 .acoes-linha form { margin: 0; }
 .linha-editando td { background: var(--panel-2); }
 .dentista-editar-titulo { margin: 18px 0 4px; }
+a.kpi { text-decoration: none; color: inherit; transition: border-color .15s; }
+a.kpi:hover { border-color: var(--gold); }
+.kpi small { color: var(--soft); font-size: .8em; }

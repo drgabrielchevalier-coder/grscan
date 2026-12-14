@@ -137,6 +137,11 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     ok("pago: atendimento passa a Pago", (await p.textContent("h1")).includes("Pago"));
     await p.goto(BASE + "/admin/cobrancas.php");
     ok("lista: resumo mostra o recebido no mês", (await p.textContent(".cob-resumo")).includes("385,00"));
+    await p.goto(BASE + "/admin/");
+    ok("início: recebido no mês com a cobrança paga", (await p.textContent("#kpi-recebido b")).includes("385,00"), await p.textContent("#kpi-recebido"));
+    ok("início: data da última atualização dos preços", /^\d{2}\/\d{2}\/\d{4}$/.test((await p.textContent("#kpi-precos b")).trim()), await p.textContent("#kpi-precos"));
+    await foto("inicio-kpis");
+    await p.goto(BASE + "/admin/cobrancas.php");
     ok("lista: cobrança com link da NF", (await p.textContent("#tabela-cobrancas")).includes("NF 000123"));
 
     // Pagamento recebido fora do Asaas → registrar e emitir a nota
