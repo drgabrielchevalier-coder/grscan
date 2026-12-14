@@ -1,5 +1,15 @@
 # Registro de alterações — GR Scan
 
+## 2.12 — 14/12/2026 — Nota de pagamento recebido por fora, WhatsApp mais simples e clique duplo
+- **Nota fiscal de pagamento recebido fora do Asaas** (dinheiro, Pix direto na conta, transferência): em Cobranças,
+  "Já recebi por fora · registrar e emitir nota", e na ficha do atendimento o botão "Já recebi por fora · emitir
+  nota". Nada é cobrado da clínica: o recebimento fica registrado, o atendimento passa a "Pago" e a nota sai pelo
+  Asaas em nome da clínica. Cobranças pagas sem nota ganham o botão "Emitir nota" direto na ficha.
+- **WhatsApp do link de arquivos:** um só jeito de enviar. Com o WhatsApp conectado: escolha Dentista ou Clínica e
+  "Enviar pelo WhatsApp". Sem o WhatsApp conectado: "Abrir no WhatsApp" (abre a conversa com a mensagem pronta).
+- **Proteção contra clique duplo:** depois de clicar, o botão trava por 10 segundos; e o servidor recusa a mesma
+  cobrança (mesma clínica, atendimento e valor) ou a mesma mensagem para o mesmo número repetida em menos de 30 s.
+
 ## 2.11 — 13/12/2026 — Cobranças e nota fiscal pelo Asaas, Pix no WhatsApp e capa do link de arquivos
 - **Sistema → Asaas** (só o master): chave de API do Asaas (conferida antes de salvar, cifrada no servidor, fora do
   Git; produção ou sandbox pelo começo da chave), webhook cadastrado sozinho e dados da nota fiscal (serviço municipal,
