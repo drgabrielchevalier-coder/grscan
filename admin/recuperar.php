@@ -14,8 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ip = ip_cliente();
     if ($token === '') {
         $email = trim((string)($_POST['email'] ?? ''));
-        if (login_bloqueado('rec:' . mb_strtolower($email), $ip)) $erro = 'Muitos pedidos. Aguarde 15 minutos e tente de novo.';
-        elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) $erro = 'Digite o e-mail de acesso ao painel.';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $erro = 'Digite o e-mail de acesso ao painel.';
         else { senha_recuperacao_pedir($email, $ip); $enviado = true; }
     } else {
         $erro = senha_recuperacao_concluir($token, (string)($_POST['senha'] ?? ''), (string)($_POST['senha2'] ?? ''), (string)($_POST['codigo'] ?? ''), $ip) ?? '';
