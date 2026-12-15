@@ -4,7 +4,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/auth.php';      // h(), auditar(), https(), cabecalhos, senha_gerar_hash, painel_url_base
 require_once __DIR__ . '/clinicas.php';
-require_once __DIR__ . '/atendimentos.php';
+require_once __DIR__ . '/arquivos.php';     // atendimentos, arquivos e downloads
 
 const PORTAL_PAPEIS = ['responsavel' => 'Responsável', 'secretaria' => 'Secretaria', 'dentista' => 'Dentista'];
 const PORTAL_PAPEL_DICA = [
@@ -378,4 +378,117 @@ function portal_resumo(int $clinicaId, ?int $dentistaId): array {
     $recentes = $q("SELECT a.*, d.nome AS dentista_nome FROM atendimentos a LEFT JOIN dentistas d ON d.id = a.dentista_id WHERE a." . str_replace(' AND ', ' AND a.', $f)
         . " ORDER BY a.data_hora DESC LIMIT 6")->fetchAll();
     return compact('prox', 'andamento', 'aguardando', 'arquivos', 'aberto', 'recentes');
+}
+
+/* ---------- Casos (B4, etapa 2) ---------- */
+
+const PORTAL_FILTROS = [
+    '' => ['Todos', null],
+    'andamento' => ['Em andamento', ['pre_agendado', 'agendado', 'confirmado', 'realizado']],
+    'arquivos' => ['Arquivos prontos', ['arquivos_enviados']],
+    'concluidos' => ['Concluídos', ['faturado', 'pago']],
+    'cancelados' => ['Cancelados', ['cancelado']],
+];
+
+/* Lista de casos da clínica (no papel Dentista, só os dele). $f: filtro, busca, dentista, pagina. Devolve [linhas, total]. */
+function portal_casos(int $clinicaId, ?int $dentistaId, array $f = []): array {
+    $w = ['a.clinica_id = ?', 'a.excluido_em IS NULL']; $p = [$clinicaId];
+    if ($dentistaId) { $w[] = 'a.dentista_id = ?'; $p[] = $dentistaId; }
+    elseif (!empty($f['dentista'])) { $w[] = 'a.dentista_id = ?'; $p[] = (int)$f['dentista']; }
+    $sts = PORTAL_FILTROS[$f['filtro'] ?? ''][1] ?? null;
+    if ($sts) $w[] = "a.status IN ('" . implode("','", $sts) . "')";
+    $busca = trim((string)($f['busca'] ?? ''));
+    if ($busca !== '') { $w[] = '(a.numero LIKE ? OR a.paciente_ref LIKE ?)'; $b = '%' . $busca . '%'; array_push($p, $b, $b); }
+    $where = implode(' AND ', $w);
+    $st = db()->prepare("SELECT COUNT(*) FROM atendimentos a WHERE $where"); $st->execute($p);
+    $total = (int)$st->fetchColumn();
+    $pag = max(1, (int)($f['pagina'] ?? 1));
+    $st = db()->prepare("SELECT a.*, d.nome AS dentista_nome, l.nome AS laboratorio_nome,
+        (SELECT COUNT(*) FROM arquivos x WHERE x.atendimento_id = a.id AND x.apagado_em IS NULL) AS n_arquivos
+        FROM atendimentos a LEFT JOIN dentistas d ON d.id = a.dentista_id LEFT JOIN laboratorios l ON l.id = a.laboratorio_id
+        WHERE $where ORDER BY a.data_hora DESC, a.id DESC LIMIT 30 OFFSET " . (($pag - 1) * 30));
+    $st->execute($p);
+    return [$st->fetchAll(), $total];
+}
+
+/* Um caso, só se for da clínica (e do dentista, no papel Dentista). Senão null (a página responde 404). */
+function portal_caso(int $id, int $clinicaId, ?int $dentistaId): ?array {
+    $a = atendimento_por_id($id);
+    if (!$a || $a['excluido_em'] !== null || (int)$a['clinica_id'] !== $clinicaId) return null;
+    if ($dentistaId && (int)$a['dentista_id'] !== $dentistaId) return null;
+    return $a;
+}
+
+/* Linha do tempo para a clínica: só a situação e a data (sem nomes da equipe nem notas internas, salvo a remarcação) */
+function portal_linha_do_tempo(int $atendimentoId): array {
+    $r = [];
+    foreach (atendimento_eventos($atendimentoId) as $e) {
+        $nome = $e['para_status'] === 'remarcado' ? 'Remarcado' : (ATD_STATUS[$e['para_status']] ?? $e['para_status']);
+        $r[] = ['nome' => $nome, 'quando' => $e['criado_em'], 'nota' => $e['para_status'] === 'remarcado' ? $e['nota'] : '', 'status' => $e['para_status']];
+    }
+    return $r;
+}
+
+/* Arquivo para baixar: confere a clínica e o papel; registra o download */
+function portal_arquivo(int $arquivoId, int $clinicaId, ?int $dentistaId): ?array {
+    $f = arquivo_por_id($arquivoId);
+    if (!$f || !portal_caso((int)$f['atendimento_id'], $clinicaId, $dentistaId)) return null;
+    return $f;
+}
+
+/* Link de download (30 dias) para mandar ao laboratório. Devolve [texto da mensagem, telefone do laboratório] ou [null, erro]. */
+function portal_link_laboratorio(array $a, array $u): array {
+    $itens = atendimento_itens((int)$a['id']);
+    if (!arquivos_do_atendimento((int)$a['id'])) return [null, 'Este caso ainda não tem arquivos.'];
+    $codigo = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    db()->prepare('INSERT INTO links_download (atendimento_id, codigo_hash, admin_id, criado_em, vence_em) VALUES (?, ?, NULL, ?, ?)')
+        ->execute([$a['id'], link_codigo_hash($codigo), agora(), data_mais_dias(LINK_DIAS)]);
+    portal_auditar($u, 'portal_link_laboratorio', ['atendimento' => (int)$a['id']]);
+    $tel = '';
+    if ($a['laboratorio_id']) { $st = db()->prepare('SELECT telefone FROM laboratorios WHERE id = ?'); $st->execute([$a['laboratorio_id']]); $tel = (string)$st->fetchColumn(); }
+    $msg = "Olá! Seguem os arquivos do escaneamento intraoral (GR Scan) do caso {$a['numero']}"
+        . ($a['paciente_ref'] !== '' ? ", paciente {$a['paciente_ref']}" : '') . ", da {$a['clinica_nome']}.\n";
+    $sb = [];
+    foreach ($itens as $it) {
+        $comp = implode(' | ', array_filter([$it['scan_body'], $it['tibase'] !== '' ? 'TiBase ' . $it['tibase'] : '']));
+        if ($comp !== '' || $it['dente'] !== '') $sb[] = '• ' . ($it['dente'] !== '' ? 'Dente ' . $it['dente'] . ($comp !== '' ? ': ' : '') : '') . $comp;
+    }
+    if ($sb) $msg .= "\n*Componentes:*\n" . implode("\n", $sb) . "\n";
+    $msg .= "\n*Download:* " . link_url($codigo) . "\nLink válido até " . date('d/m/Y', time() + LINK_DIAS * 86400) . '.';
+    return [$msg, $tel];
+}
+
+/* ---------- Novidades e sininho ---------- */
+
+function portal_novidades_where(array $u): array {
+    $w = 'clinica_id = ?'; $p = [(int)$u['clinica_id']];
+    if ($u['papel'] === 'dentista') { $w .= " AND tipo <> 'financeiro' AND dentista_id = ?"; $p[] = (int)$u['dentista_id']; }
+    return [$w, $p];
+}
+
+function portal_novidades(array $u, int $limite = 50): array {
+    [$w, $p] = portal_novidades_where($u);
+    $st = db()->prepare("SELECT * FROM portal_novidades WHERE $w ORDER BY id DESC LIMIT " . max(1, min(200, $limite)));
+    $st->execute($p);
+    return $st->fetchAll();
+}
+
+/* Quantas novidades a pessoa ainda não viu (dos últimos 30 dias) */
+function portal_novidades_novas(array $u): int {
+    [$w, $p] = portal_novidades_where($u);
+    $desde = max((string)$u['visto_ate'], date('Y-m-d H:i:s', strtotime('-30 days')));
+    $st = db()->prepare("SELECT COUNT(*) FROM portal_novidades WHERE $w AND criado_em > ?");
+    $st->execute([...$p, $desde]);
+    return (int)$st->fetchColumn();
+}
+
+function portal_novidades_vistas(array $u): void {
+    db()->prepare('UPDATE portal_usuarios SET visto_ate = ? WHERE id = ?')->execute([agora(), $u['id']]);
+}
+
+/* "hoje 10:12", "ontem", "12/12" */
+function portal_quando(string $d): string {
+    if ($d === '') return '—';
+    $t = strtotime($d); $hoje = strtotime('today');
+    return $t >= $hoje ? 'hoje ' . date('H:i', $t) : ($t >= $hoje - 86400 ? 'ontem ' . date('H:i', $t) : date('d/m/Y', $t));
 }

@@ -4,6 +4,8 @@
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
     if (!(f instanceof HTMLFormElement) || (f.method || "").toLowerCase() !== "post") return;
+    var alvo = (ev.submitter && ev.submitter.getAttribute("formtarget")) || f.target;
+    if (alvo === "_blank") return; // abre em outra aba (ex.: WhatsApp): esta página continua usável
     var agora = Date.now(), antes = +(f.getAttribute("data-enviado-em") || 0);
     if (agora - antes < 10000) { ev.preventDefault(); return; }
     f.setAttribute("data-enviado-em", String(agora));
