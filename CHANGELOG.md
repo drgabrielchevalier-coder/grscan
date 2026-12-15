@@ -1,5 +1,11 @@
 # Registro de alterações — GR Scan
 
+## 2.23 — 15/12/2026 — Nota fiscal: rotina não repete nota recusada
+- A rotina automática (a cada 30 min) **não tenta mais emitir de novo** uma nota recusada pelo Asaas ou pela
+  prefeitura: cada tentativa criava outra nota com erro no Asaas. Ela só refaz as notas que nunca saíram (por
+  exemplo, barradas por cadastro incompleto da clínica). A nota recusada é reemitida no painel, em "Emitir nota fiscal",
+  depois de corrigir a configuração.
+
 ## 2.22 — 15/12/2026 — Painel: confirmar o pedido cria o evento no Google Agenda
 - Ao **Confirmar pedido** (pré-agendado → agendado), o painel cria no Google Agenda o **escaneamento** (com caso,
   clínica, dentista, iniciais do paciente e link do painel) e o **deslocamento de ida e volta**, como o agendamento do
