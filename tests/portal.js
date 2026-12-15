@@ -10,7 +10,8 @@ const DADOS = path.join(process.argv[2] || os.tmpdir(), "grscan-portal-" + proce
 const PORTA = 8194, BASE = "http://127.0.0.1:" + PORTA;
 const SENHA = "senha-forte-do-teste-123";
 const SHOTS = process.env.GRSCAN_CAPTURAS || "";
-const ENV = { ...process.env, GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1" };
+const FAKE = DADOS + "-asaas";
+const ENV = { ...process.env, GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1", GRSCAN_ASAAS_URL: "http://127.0.0.1:8203/v3", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
 const results = [];
 const ok = (name, cond, info = "") => { results.push({ name, pass: !!cond }); console.log((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  -> " + String(info).slice(0, 300))); };
 
@@ -32,7 +33,9 @@ const ultima = () => mensagens().slice(-1)[0] || {};
 
 (async () => {
   fs.rmSync(DADOS, { recursive: true, force: true }); fs.mkdirSync(DADOS, { recursive: true });
+  fs.rmSync(FAKE, { recursive: true, force: true }); fs.mkdirSync(FAKE, { recursive: true });
   const srv = spawn("php", ["-S", "127.0.0.1:" + PORTA, "-t", RAIZ], { env: ENV, stdio: "ignore" });
+  const fake = spawn("php", ["-S", "127.0.0.1:8203", path.join(RAIZ, "tests/asaas-falso.php")], { env: { ...ENV, FAKE_ASAAS_DIR: FAKE }, stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 800));
   const b = await chromium.launch();
   const erros = [];
@@ -75,7 +78,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     await p.fill("[name=codigo]", totp(segredo)); await p.click("button[type=submit]");
     await p.waitForURL(/admin\/(index\.php)?$/);
     const ids = JSON.parse(php(`
-      [$a] = clinica_salvar(['nome' => 'Clínica Sorriso Barra', 'regiao' => 'niteroi', 'cidade' => 'Rio de Janeiro'], null, 1);
+      [$a] = clinica_salvar(['nome' => 'Clínica Sorriso Barra', 'documento' => '69.304.216/0001-47', 'regiao' => 'barra', 'cidade' => 'Rio de Janeiro'], null, 1);
       [$b] = clinica_salvar(['nome' => 'Odonto Recreio', 'regiao' => 'niteroi'], null, 1);
       [$da] = dentista_salvar((int)$a, ['nome' => 'Dra. Ana Costa'], null, 1);
       [$db] = dentista_salvar((int)$b, ['nome' => 'Dr. Beto'], null, 1);
@@ -117,7 +120,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     ok("início: 4 cartões (com Em aberto)", (await resp.locator("#cards .card").count()) === 4 && (await resp.locator("#card-aberto").count()) === 1);
     ok("início: casos recentes da clínica", (await resp.textContent("#recentes")).includes("SB-0142") && !(await resp.textContent("#recentes")).includes("OR-0007"));
     ok("início: Equipe no menu do Responsável", (await resp.locator('.sidebar a[href="equipe.php"]').count()) === 1);
-    ok("início: itens futuros marcados em breve", (await resp.locator(".sidebar .nav-item--breve").count()) === 2);
+    ok("início: todas as ferramentas liberadas (nada em breve)", (await resp.locator(".sidebar .nav-item--breve, .atalho-breve").count()) === 0);
     await foto(resp, "portal-inicio");
     await resp.goto(BASE + "/clinica/convite.php?t=" + convite[1]);
     ok("convite: link usado não vale de novo", (await resp.textContent("h1")).includes("vencido"));
@@ -174,10 +177,62 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     const r404 = await resp.request.get(BASE + "/clinica/caso.php?id=999999");
     ok("caso: inexistente dá 404", r404.status() === 404);
 
+    // ---------- Financeiro (etapa 3) ----------
+    const fin = JSON.parse(php(`require_once '${RAIZ}/app/asaas.php';
+      asaas_cfg_atualizar(['chave_cifrada' => wa_cifrar('$aact_prod_teste'), 'ambiente' => 'producao']);
+      [$id, $e] = cobranca_criar(['clinica_id' => ${ids.a}, 'valor' => '780,00', 'vencimento' => date('Y-m-d', strtotime('+5 days')), 'forma' => 'UNDEFINED', 'descricao' => 'Escaneamento SB-0150'], 1);
+      db()->prepare("INSERT INTO cobrancas (clinica_id, descricao, valor_centavos, forma, vencimento, status, pago_em, nf_status, nf_numero, nf_pdf, criado_em, atualizado_em) VALUES (?, 'Escaneamento SB-0131', 51000, 'PIX', ?, 'RECEIVED', ?, 'AUTHORIZED', '777', 'https://nf.test/777.pdf', ?, ?)")
+        ->execute([${ids.a}, date('Y-m-d'), date('Y-m-d'), agora(), agora()]);
+      echo json_encode(['aberta' => $id, 'erro' => $e]);`));
+    ok("financeiro: cobrança criada no Asaas falso", fin.aberta > 0, JSON.stringify(fin.erro));
+    await resp.click('.sidebar a[href="financeiro.php"]');
+    ok("financeiro: em aberto com Pagar (Asaas)", (await resp.textContent("#tabela-abertas")).includes("R$ 780,00") && /asaas\.com/.test(await resp.getAttribute("#tabela-abertas a.btn--gold", "href")));
+    ok("financeiro: cartões do mês", (await resp.textContent("#fin-aberto")).includes("R$ 780,00") && (await resp.textContent("#fin-pago")).includes("R$ 510,00"));
+    ok("financeiro: extrato com a nota fiscal para baixar", (await resp.getAttribute("#tabela-extrato a[href*='nf.test']", "href")) === "https://nf.test/777.pdf");
+    ok("financeiro: faixa dos dados da nota fiscal", (await resp.textContent("#faixa-nf")).includes("falta"));
+    await resp.click("#tabela-abertas >> text=Pix");
+    ok("financeiro: Pix copia e cola e QR Code", (await resp.inputValue("#pix-codigo")).startsWith("00020126") && (await resp.locator("#pix img").count()) === 1);
+    await foto(resp, "portal-financeiro");
+    const csv = await resp.request.get(BASE + "/clinica/financeiro.php?csv=1");
+    ok("financeiro: CSV do extrato", csv.status() === 200 && /text\/csv/.test(csv.headers()["content-type"]) && (await csv.text()).includes("Caso;Descrição"));
+
+    // ---------- Pedir escaneamento (etapa 4) ----------
+    await resp.goto(BASE + "/clinica/index.php");
+    await resp.click("#btn-pedir");
+    ok("pedir: botão do início abre o pedido", /clinica\/pedir\.php$/.test(resp.url()) && (await resp.locator("#slots a").count()) > 0);
+    await foto(resp, "portal-pedir-1");
+    const slot = await resp.locator("#slots a").first().getAttribute("href");
+    await resp.click("#slots a >> nth=0");
+    ok("pedir: passo 2 mostra o horário escolhido", (await resp.textContent("#pedir-quando")).includes(decodeURIComponent(slot.split("quando=")[1]).slice(11, 16)));
+    await resp.click("#p-revisar");
+    ok("pedir: sem paciente o navegador não deixa seguir", /pedir\.php/.test(resp.url()) && (await resp.locator("#p-paciente:invalid").count()) === 1);
+    await resp.fill("#p-paciente", "R.M."); await resp.selectOption("#p-procedimento", "implantes_multiplos"); await resp.fill("#p-implantes", "9");
+    await resp.click("#p-revisar");
+    ok("pedir: nº de implantes fora da faixa é recusado", (await resp.textContent(".aviso--erro")).includes("2 a 4"));
+    await resp.fill("#p-implantes", "3"); await resp.fill("#p-obs", "Scan body nos dentes 36, 46 e 47");
+    await foto(resp, "portal-pedir-2");
+    await resp.click("#p-revisar");
+    ok("pedir: revisão com resumo e valor estimado", (await resp.textContent("#resumo")).includes("3 implantes") && /R\$ \d/.test(await resp.textContent("#estimativa-total")));
+    await foto(resp, "portal-pedir-3");
+    await resp.click("#p-enviar");
+    await resp.waitForURL(/caso\.php\?id=\d+&pedido=1/);
+    const pedidoId = +resp.url().match(/id=(\d+)/)[1];
+    ok("pedir: enviado, abre o caso pré-agendado", (await resp.textContent(".aviso--ok")).includes("Pedido enviado") && (await resp.textContent(".ola")).includes("R.M."));
+    await p.goto(BASE + "/admin/index.php");
+    ok("painel: aviso de pedido aguardando confirmação", (await p.textContent("#aviso-pedidos")).includes("aguarda"));
+    await p.click("#aviso-pedidos a");
+    ok("painel: lista filtra os pedidos", (await p.textContent("body")).includes("R.M."));
+    await p.goto(BASE + "/admin/atendimentos.php?id=" + pedidoId);
+    ok("painel: botões Confirmar e Recusar pedido", (await p.locator("button", { hasText: "Confirmar pedido" }).count()) === 1 && (await p.locator("button", { hasText: "Recusar pedido" }).count()) === 1);
+    await p.click("button:has-text('Confirmar pedido')");
+    ok("painel: pedido confirmado vira agendado", (await p.textContent("h1")).includes("Agendado"));
+    await resp.goto(BASE + "/clinica/index.php");
+    ok("pedir: clínica recebe a confirmação", (await resp.textContent("#inicio-novidades")).includes("confirmado: escaneamento em"));
+
     // ---------- Novidades (etapa 2) ----------
     php(`atendimento_mudar_status(${ids.c142}, 'realizado', 1);`);
     await resp.goto(BASE + "/clinica/index.php");
-    ok("sininho: mostra novidade nova", (await resp.textContent("#portal-sino")).trim() === "1");
+    ok("sininho: mostra novidades novas", +(await resp.textContent("#portal-sino")).trim() >= 1);
     ok("início: novidade do caso", (await resp.textContent("#inicio-novidades")).includes("SB-0142 realizado"));
     await resp.click("#portal-sino");
     ok("novidades: lista e marca como vista", (await resp.textContent("#novidades")).includes("SB-0142") && (await resp.locator("#portal-sino b").count()) === 0);
@@ -203,6 +258,10 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     ok("dentista: arquivo de caso de outro dá 404", (await dent.request.get(BASE + "/clinica/baixar.php?id=" + ids.arq)).status() === 404);
     ok("celular: casos sem rolagem lateral", await dent.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await dent.goto(BASE + "/clinica/index.php");
+    await dent.goto(BASE + "/clinica/pedir.php");
+    ok("celular: pedir sem rolagem lateral", (await dent.locator("#slots a").count()) > 0 && await dent.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await foto(dent, "portal-pedir-celular");
+    ok("dentista: Financeiro dá 404", (await dent.request.get(BASE + "/clinica/financeiro.php")).status() === 404);
     const r3 = await dent.request.get(BASE + "/clinica/equipe.php", { maxRedirects: 0 });
     ok("dentista: Equipe dá 404", r3.status() === 404);
     ok("dentista: sem Financeiro nem Equipe no menu", !(await dent.textContent(".sidebar")).includes("Financeiro") && !(await dent.textContent(".sidebar")).includes("Equipe"));
@@ -220,6 +279,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     await outra.waitForURL(/clinica\/index\.php/);
     const rec = await outra.textContent("#recentes");
     ok("isolamento: clínica B vê só os casos dela", rec.includes("OR-0007") && !rec.includes("SB-0142"));
+    ok("isolamento: clínica B não abre o Pix da A", (await outra.request.get(BASE + "/clinica/financeiro.php?pix=" + fin.aberta)).status() === 404);
     ok("isolamento: clínica B não abre caso nem arquivo da A", (await outra.request.get(BASE + "/clinica/caso.php?id=" + ids.c139)).status() === 404 && (await outra.request.get(BASE + "/clinica/baixar.php?id=" + ids.arq)).status() === 404);
     await outra.goto(BASE + "/clinica/equipe.php?editar=1");
     ok("isolamento: não edita pessoa de outra clínica", !(await outra.textContent("#equipe")).includes("Mariana") && (await outra.textContent("#convidar h2")).includes("Convidar"));
@@ -237,8 +297,8 @@ const ultima = () => mensagens().slice(-1)[0] || {};
   } catch (e) {
     ok("execução sem exceções", false, e.stack || e.message);
   } finally {
-    await b.close(); srv.kill();
-    fs.rmSync(DADOS, { recursive: true, force: true });
+    await b.close(); srv.kill(); fake.kill();
+    fs.rmSync(DADOS, { recursive: true, force: true }); fs.rmSync(FAKE, { recursive: true, force: true });
     const f = results.filter((x) => !x.pass).length;
     console.log(`\n${results.length - f}/${results.length} passaram`);
     process.exit(f ? 1 : 0);

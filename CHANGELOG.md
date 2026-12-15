@@ -1,5 +1,27 @@
 # Registro de alterações — GR Scan
 
+## 2.20 — 15/12/2026 — Portal das clínicas: financeiro e pedido de escaneamento (etapas 3 e 4)
+- **Financeiro** no portal (Responsável e Secretaria; o papel Dentista não acessa):
+  - **Em aberto:** cada cobrança com **Pagar** (página do Asaas: Pix, boleto ou cartão) e **Pix** (QR Code e
+    código copia e cola, com botão Copiar). Vencidas aparecem marcadas.
+  - **Extrato do mês** (últimos 4 meses) com forma de pagamento, situação e **nota fiscal para baixar**; exporta em
+    **CSV** (abre direto no Excel).
+  - Cartões: em aberto, pago no mês e casos no mês (quantos ainda sem cobrança).
+  - Faixa "Dados para a nota fiscal" quando falta CEP, endereço ou documento no cadastro da clínica.
+- Início: o cartão "Em aberto para pagar" abre o Financeiro.
+- Novidades financeiras: nova cobrança, pagamento recebido (inclusive mensalidade) e nota fiscal emitida.
+- **Pedir escaneamento** no portal, em 3 passos:
+  1. **Quando:** horários livres da agenda nos próximos 8 dias úteis (um horário some se já houver escaneamento a
+     menos de 90 minutos), ou "prefiro que a GR Scan sugira" com dia e período (manhã ou tarde).
+  2. **O quê:** dentista (o papel Dentista pede sempre para si), paciente só com iniciais (LGPD), procedimento,
+     nº de implantes, laboratório e observação.
+  3. **Confirmar:** resumo e **valor estimado** pela tabela de preços vigente (escaneamento + deslocamento da região).
+  - O pedido vira um atendimento **pré-agendado**; a clínica vê o caso na hora e recebe a novidade.
+- Painel: aviso "N pedidos de escaneamento aguardam confirmação" no Início; na ficha, botões **Confirmar pedido**
+  (vira Agendado, avisa a clínica no portal e manda a confirmação pelo WhatsApp) e **Recusar pedido**.
+- Início do portal: "+ Pedir escaneamento" abre o pedido (antes abria o WhatsApp). Nenhum item do menu fica mais
+  "em breve".
+
 ## 2.19 — 15/12/2026 — Portal das clínicas: casos, arquivos e novidades (etapa 2)
 - **Casos** no portal: lista com busca (nº do caso ou iniciais do paciente), filtros (em andamento, arquivos prontos,
   concluídos, cancelados), filtro por dentista e páginas de 30. O papel Dentista vê só os próprios casos.

@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/auth.php';      // h(), auditar(), https(), cabecalhos, senha_gerar_hash, painel_url_base
 require_once __DIR__ . '/clinicas.php';
 require_once __DIR__ . '/arquivos.php';     // atendimentos, arquivos e downloads
+require_once __DIR__ . '/calculo.php';
+require_once __DIR__ . '/precos.php';
 
 const PORTAL_PAPEIS = ['responsavel' => 'Responsável', 'secretaria' => 'Secretaria', 'dentista' => 'Dentista'];
 const PORTAL_PAPEL_DICA = [
@@ -491,4 +493,173 @@ function portal_quando(string $d): string {
     if ($d === '') return '—';
     $t = strtotime($d); $hoje = strtotime('today');
     return $t >= $hoje ? 'hoje ' . date('H:i', $t) : ($t >= $hoje - 86400 ? 'ontem ' . date('H:i', $t) : date('d/m/Y', $t));
+}
+
+/* ---------- Financeiro (B4, etapa 3) — papel Dentista não acessa ---------- */
+
+/* Cobranças em aberto da clínica (todas, de qualquer mês) */
+function portal_cobrancas_abertas(int $clinicaId): array {
+    $st = db()->prepare("SELECT b.*, t.numero AS atendimento_numero, t.paciente_ref FROM cobrancas b LEFT JOIN atendimentos t ON t.id = b.atendimento_id
+        WHERE b.clinica_id = ? AND b.status IN ('" . implode("','", ASAAS_ABERTOS) . "') ORDER BY b.vencimento, b.id");
+    $st->execute([$clinicaId]);
+    return $st->fetchAll();
+}
+
+/* Extrato do mês (AAAA-MM): cobranças que vencem ou foram pagas no mês */
+function portal_extrato(int $clinicaId, string $mes): array {
+    $st = db()->prepare("SELECT b.*, t.numero AS atendimento_numero, t.paciente_ref FROM cobrancas b LEFT JOIN atendimentos t ON t.id = b.atendimento_id
+        WHERE b.clinica_id = ? AND b.status NOT IN ('DELETED') AND (substr(b.vencimento, 1, 7) = ? OR substr(COALESCE(b.pago_em, ''), 1, 7) = ?)
+        ORDER BY COALESCE(b.pago_em, b.vencimento) DESC, b.id DESC");
+    $st->execute([$clinicaId, $mes, $mes]);
+    return $st->fetchAll();
+}
+
+/* Números do mês: pago no mês, casos no mês e quantos ainda sem cobrança */
+function portal_financeiro_resumo(int $clinicaId, string $mes): array {
+    $st = db()->prepare("SELECT COALESCE(SUM(valor_centavos), 0) AS total, COUNT(*) AS n FROM cobrancas WHERE clinica_id = ?
+        AND status IN ('" . implode("','", ASAAS_PAGOS) . "') AND substr(pago_em, 1, 7) = ?");
+    $st->execute([$clinicaId, $mes]);
+    $pago = $st->fetch();
+    $st = db()->prepare("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN status IN ('realizado','arquivos_enviados') THEN 1 ELSE 0 END), 0) AS sem_cobranca
+        FROM atendimentos WHERE clinica_id = ? AND excluido_em IS NULL AND status <> 'cancelado' AND substr(data_hora, 1, 7) = ?");
+    $st->execute([$clinicaId, $mes]);
+    $casos = $st->fetch();
+    return ['pago' => (int)$pago['total'], 'pagas' => (int)$pago['n'], 'casos' => (int)$casos['n'], 'sem_cobranca' => (int)$casos['sem_cobranca']];
+}
+
+/* Uma cobrança da clínica (para o Pix) — nunca de outra */
+function portal_cobranca(int $id, int $clinicaId): ?array {
+    $c = cobranca_por_id($id);
+    return $c && (int)$c['clinica_id'] === $clinicaId ? $c : null;
+}
+
+function portal_cobranca_nome(array $c): string {
+    return $c['atendimento_numero'] ? '#' . $c['atendimento_numero'] . ($c['paciente_ref'] ?? '' ? ' · ' . $c['paciente_ref'] : '') : $c['descricao'];
+}
+
+/* Situação da nota fiscal para a clínica: [texto, link|null] */
+function portal_nf(array $c): array {
+    if (!in_array($c['status'], ASAAS_PAGOS, true)) return ['—', null];
+    if ($c['nf_status'] === 'AUTHORIZED') return ['NF' . ($c['nf_numero'] !== '' ? ' nº ' . $c['nf_numero'] : ''), $c['nf_pdf'] !== '' ? $c['nf_pdf'] : null];
+    if (in_array($c['nf_status'], ['SCHEDULED', 'SYNCHRONIZED'], true)) return ['NF em emissão', null];
+    if ($c['nf_status'] === 'CANCELED') return ['NF cancelada', null];
+    return ['Sem NF', null];
+}
+
+/* Extrato do mês em CSV (Excel brasileiro: ponto e vírgula e BOM) */
+function portal_extrato_csv(array $linhas): string {
+    $o = fopen('php://temp', 'w+');
+    fwrite($o, "\xEF\xBB\xBF");
+    fputcsv($o, ['Caso', 'Descrição', 'Vencimento', 'Pago em', 'Forma', 'Valor (R$)', 'Situação', 'Nota fiscal'], ';', '"', '');
+    foreach ($linhas as $c) {
+        fputcsv($o, [$c['atendimento_numero'] ?? '', $c['descricao'], date('d/m/Y', strtotime($c['vencimento'])), $c['pago_em'] ? date('d/m/Y', strtotime($c['pago_em'])) : '',
+            ASAAS_FORMAS[$c['forma']] ?? $c['forma'], number_format((int)$c['valor_centavos'] / 100, 2, ',', ''), ASAAS_STATUS[$c['status']] ?? $c['status'],
+            $c['nf_numero']], ';', '"', '');
+    }
+    rewind($o);
+    return stream_get_contents($o);
+}
+
+/* ---------- Pedir escaneamento (B4, etapa 4) ---------- */
+
+const PORTAL_SLOTS = ['08:00', '09:30', '11:00', '13:30', '15:00', '16:30'];
+const PORTAL_PERIODOS = ['manha' => ['Manhã (8h às 12h)', '09:00'], 'tarde' => ['Tarde (13h às 18h)', '14:00']];
+
+/* Horários livres na agenda da GR Scan nos próximos dias úteis (a partir de amanhã): [data => [hora, ...]].
+   Um horário fica ocupado se houver escaneamento (pedido, agendado ou confirmado) a menos de 90 minutos. */
+function portal_horarios_livres(int $diasUteis = 8, ?int $agora = null): array {
+    $agora ??= time();
+    $dias = []; $t = strtotime('tomorrow', $agora);
+    while (count($dias) < $diasUteis) { if ((int)date('N', $t) <= 5) $dias[] = date('Y-m-d', $t); $t = strtotime('+1 day', $t); }
+    $st = db()->prepare("SELECT data_hora FROM atendimentos WHERE excluido_em IS NULL AND status IN ('pre_agendado','agendado','confirmado') AND data_hora >= ? AND data_hora <= ?");
+    $st->execute([$dias[0] . ' 00:00:00', end($dias) . ' 23:59:59']);
+    $ocupados = array_map('strtotime', $st->fetchAll(PDO::FETCH_COLUMN));
+    $livres = [];
+    foreach ($dias as $d) foreach (PORTAL_SLOTS as $h) {
+        $s = strtotime("$d $h:00");
+        foreach ($ocupados as $o) if (abs($o - $s) < 90 * 60) continue 2;
+        $livres[$d][] = $h;
+    }
+    return $livres;
+}
+
+/* Procedimentos que a clínica pode pedir (da tabela de preços vigente) */
+function portal_procedimentos(): array {
+    $r = [];
+    foreach (precos_vigentes()['procedimentos'] ?? [] as $p) if (($p['disponivel'] ?? true) !== false) $r[$p['id']] = $p;
+    return $r;
+}
+
+/* Valida o pedido. $d: quando (AAAA-MM-DD HH:MM) ou dia + periodo; dentista_id; paciente; procedimento; implantes; laboratorio_id; obs.
+   Devolve [pedido limpo, erros]. */
+function portal_pedido_validar(array $d, int $clinicaId, ?int $dentistaFixo): array {
+    $e = []; $p = [];
+    $livres = portal_horarios_livres();
+    $quando = (string)($d['quando'] ?? '');
+    if ($quando !== '') {
+        [$dia, $hora] = array_pad(explode(' ', $quando, 2), 2, '');
+        if (!in_array($hora, $livres[$dia] ?? [], true)) $e[] = 'Este horário não está mais livre. Escolha outro.';
+        $p['data_hora'] = "$dia $hora:00"; $p['periodo'] = '';
+    } else {
+        $dia = (string)($d['dia'] ?? ''); $per = (string)($d['periodo'] ?? '');
+        $min = date('Y-m-d', strtotime('tomorrow')); $max = date('Y-m-d', strtotime('+60 days'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dia) || !strtotime($dia) || $dia < $min || $dia > $max) $e[] = 'Escolha um horário livre ou um dia (de amanhã até 60 dias).';
+        elseif ((int)date('N', strtotime($dia)) > 5) $e[] = 'Atendemos de segunda a sexta.';
+        if (!isset(PORTAL_PERIODOS[$per])) $e[] = 'Escolha manhã ou tarde.';
+        if (!$e) { $p['data_hora'] = $dia . ' ' . PORTAL_PERIODOS[$per][1] . ':00'; $p['periodo'] = $per; }
+    }
+    $did = $dentistaFixo ?? inteiro_ou_null($d['dentista_id'] ?? null);
+    if ($did) {
+        $st = db()->prepare('SELECT id FROM dentistas WHERE id = ? AND clinica_id = ? AND excluido_em IS NULL AND ativo = 1');
+        $st->execute([$did, $clinicaId]);
+        if (!$st->fetchColumn()) { $e[] = 'Escolha um dentista da clínica.'; $did = null; }
+    }
+    $p['dentista_id'] = $did;
+    [$ref, $erroRef] = paciente_ref_validar($d['paciente'] ?? '');
+    if ($erroRef) $e[] = $erroRef;
+    $p['paciente_ref'] = $ref;
+    $procs = portal_procedimentos();
+    $proc = (string)($d['procedimento'] ?? '');
+    if (!isset($procs[$proc])) $e[] = 'Escolha o que vai ser escaneado.';
+    $p['procedimento'] = $proc;
+    $p['implantes'] = null;
+    if (isset($procs[$proc]['implantes'])) {
+        $r = $procs[$proc]['implantes'];
+        $n = inteiro_ou_null($d['implantes'] ?? null) ?? ($r['max'] !== null && (int)$r['min'] === (int)$r['max'] ? (int)$r['min'] : null);
+        if ($n === null || $n < (int)$r['min'] || ($r['max'] !== null && $n > (int)$r['max']) || $n > 32) $e[] = 'Informe quantos implantes' . ($r['max'] !== null ? " ({$r['min']} a {$r['max']})" : '') . '.';
+        $p['implantes'] = $n;
+    }
+    $lab = inteiro_ou_null($d['laboratorio_id'] ?? null);
+    if ($lab) { $st = db()->prepare('SELECT id FROM laboratorios WHERE id = ? AND excluido_em IS NULL AND ativo = 1'); $st->execute([$lab]); if (!$st->fetchColumn()) $lab = null; }
+    $p['laboratorio_id'] = $lab;
+    $p['obs'] = texto($d['obs'] ?? '', 500);
+    return [$p, $e];
+}
+
+/* Valor estimado pela tabela de preços (escaneamento + deslocamento da região da clínica). null = sob avaliação. */
+function portal_pedido_estimativa(array $p, array $clinica): array {
+    $calc = orcamento_calcular(precos_vigentes(), ['regiao' => $clinica['regiao'], 'pacientes' => [['procedimento' => $p['procedimento'], 'implantes' => $p['implantes']]]]);
+    return $calc;
+}
+
+/* Cria o pedido (atendimento pré-agendado). Devolve [id|null, erros]. */
+function portal_pedido_criar(array $d, array $u): array {
+    $cid = (int)$u['clinica_id'];
+    [$p, $e] = portal_pedido_validar($d, $cid, $u['papel'] === 'dentista' ? (int)$u['dentista_id'] : null);
+    if ($e) return [null, $e];
+    $cli = clinica_por_id($cid);
+    $calc = portal_pedido_estimativa($p, $cli);
+    $proc = portal_procedimentos()[$p['procedimento']];
+    $obs = 'Pedido pelo portal (' . $u['nome'] . '): ' . $proc['nome'] . ($p['implantes'] ? ' · ' . $p['implantes'] . ($p['implantes'] === 1 ? ' implante' : ' implantes') : '')
+        . ($p['periodo'] ? '. Prefere ' . mb_strtolower(PORTAL_PERIODOS[$p['periodo']][0]) . ': a GR Scan sugere o horário.' : '.')
+        . ($p['obs'] !== '' ? "\n" . $p['obs'] : '');
+    $agora = agora();
+    db()->prepare("INSERT INTO atendimentos (numero, clinica_id, dentista_id, laboratorio_id, paciente_ref, data_hora, endereco, status, valor_centavos, obs, criado_em, atualizado_em)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'pre_agendado', ?, ?, ?, ?)")
+        ->execute([atendimento_numero_novo(), $cid, $p['dentista_id'], $p['laboratorio_id'], $p['paciente_ref'], $p['data_hora'], (string)$cli['endereco'],
+            $calc['total'], $obs, $agora, $agora]);
+    $id = (int)db()->lastInsertId();
+    atendimento_evento($id, null, null, 'pre_agendado', 'Pelo portal da clínica (' . $u['nome'] . ').');
+    portal_auditar($u, 'portal_pedido', ['atendimento' => $id]);
+    return [$id, []];
 }

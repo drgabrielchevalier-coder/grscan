@@ -10,7 +10,7 @@ $ehDentista = $u['papel'] === 'dentista';
 portal_inicio('Início', $u); ?>
 <div class="ola"><div><span class="ag-eyebrow">PORTAL DA CLÍNICA</span><h1>Olá, <em><?= h($primeiro) ?></em></h1>
   <p><?= $ehDentista ? 'Os seus casos com a GR Scan, num lugar só.' : 'Tudo o que a ' . h($u['clinica_nome']) . ' tem com a GR Scan, num lugar só.' ?></p></div>
-  <a class="btn btn--gold" href="https://wa.me/5521992114630" target="_blank" rel="noopener">+ Pedir escaneamento</a></div>
+  <a class="btn btn--gold" href="pedir.php" id="btn-pedir">+ Pedir escaneamento</a></div>
 <?= isset($_GET['bemvindo']) ? aviso('Senha salva. Da próxima vez, entre com o seu e-mail e esta senha — ou com um código no WhatsApp.', 'ok') : '' ?>
 <div class="cards" id="cards">
 <?php $p = $r['prox']; $t = $p ? strtotime($p['data_hora']) : 0; ?>
@@ -21,8 +21,8 @@ portal_inicio('Início', $u); ?>
   <a class="card" id="card-andamento" href="casos.php?filtro=andamento"><span>Casos em andamento</span><b><?= $r['andamento'] ?></b><small><?= $r['aguardando'] ?> aguardando escaneamento</small></a>
   <a class="card" id="card-arquivos" href="casos.php?filtro=arquivos"><span>Arquivos prontos</span><b><?= $r['arquivos'] ?></b><small>nos últimos 30 dias</small></a>
 <?php if (!$ehDentista): $a = $r['aberto']; ?>
-  <div class="card<?= (int)$a['n'] ? ' card--alerta' : '' ?>" id="card-aberto"><span>Em aberto para pagar</span><b><?= brl_painel((int)$a['total']) ?></b>
-    <small><?= (int)$a['n'] ? (int)$a['n'] . ((int)$a['n'] === 1 ? ' cobrança' : ' cobranças') . ($a['vence'] ? ' · vence ' . date('d/m', strtotime($a['vence'])) : '') : 'Nada em aberto' ?></small></div>
+  <a class="card<?= (int)$a['n'] ? ' card--alerta' : '' ?>" id="card-aberto" href="financeiro.php"><span>Em aberto para pagar</span><b><?= brl_painel((int)$a['total']) ?></b>
+    <small><?= (int)$a['n'] ? (int)$a['n'] . ((int)$a['n'] === 1 ? ' cobrança' : ' cobranças') . ($a['vence'] ? ' · vence ' . date('d/m', strtotime($a['vence'])) : '') : 'Nada em aberto' ?></small></a>
 <?php endif; ?>
 </div>
 <div class="grade"><section class="cartao"><h2>Casos <em>recentes</em></h2>

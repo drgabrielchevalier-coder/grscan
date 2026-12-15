@@ -303,3 +303,20 @@ a.card:hover { transform: translateY(-2px); }
   .mais-link--topo { float: none; margin: 0 0 8px; }
   .sino { width: 34px; height: 34px; }
 }
+/* Etapa 3: financeiro */
+.faixa-nf { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pix-grade { display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: start; }
+.pix-grade img { width: 180px; height: 180px; border-radius: 12px; background: #fff; padding: 8px; image-rendering: pixelated; }
+.pix-codigo { width: 100%; font: 12.5px ui-monospace, Menlo, monospace; word-break: break-all; margin: 6px 0 12px; resize: none; }
+.extrato-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.extrato-topo h2 { margin: 0; }
+@media (max-width: 860px) { .pix-grade { grid-template-columns: 1fr; justify-items: center; } }
+/* ---------- Pedir escaneamento (etapa 4) ---------- */
+.btn--largo { display: flex; width: 100%; justify-content: center; margin: 14px 0 8px; }
+.form--pedido { display: grid; gap: 14px; }
+.form--pedido label { display: grid; gap: 6px; font-size: 13px; color: var(--soft); }
+.form--pedido input, .form--pedido select, .form--pedido textarea { width: 100%; }
+.slot-dia a { transition: background .15s, border-color .15s, transform .15s; }
+.slot-dia a:hover { border-color: var(--gold); background: #fff6e2; transform: translateY(-1px); }
+.resumo-pedido { margin-bottom: 16px; }
+#sugerir { margin-top: 16px; }

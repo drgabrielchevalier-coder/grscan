@@ -153,3 +153,64 @@ portal_novidades_vistas($uResp); sleep(1);
 afirmar(portal_novidades_novas(portal_usuario_por_id((int)$r)) === 0, 'sininho: zera depois de abrir');
 atendimento_mudar_status($aId('B-1'), 'confirmado', 1);
 afirmar(portal_novidades_novas(portal_usuario_por_id((int)$r)) === 0, 'novidades: caso de outra clínica não aparece');
+
+// ---------- Etapa 3: financeiro ----------
+require_once __DIR__ . '/../../app/asaas.php';
+$mes = date('Y-m');
+$cob = function ($cid, $valor, $status, $venc, $pago = null, $nf = []) {
+    db()->prepare('INSERT INTO cobrancas (clinica_id, descricao, valor_centavos, forma, vencimento, status, pago_em, nf_status, nf_numero, nf_pdf, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$cid, 'Escaneamento teste', $valor, $pago ? 'PIX' : 'UNDEFINED', $venc, $status, $pago, $nf[0] ?? '', $nf[1] ?? '', $nf[2] ?? '', agora(), agora()]);
+    return (int)db()->lastInsertId();
+};
+$pg = $cob($cA, 50000, 'RECEIVED', date('Y-m-d'), date('Y-m-d'), ['AUTHORIZED', '123', 'https://nf.test/123.pdf']);
+$cob($cA, 30000, 'OVERDUE', date('Y-m-d', strtotime('-40 days')));
+$deB = $cob($cB, 99900, 'PENDING', date('Y-m-d'));
+$ab = portal_cobrancas_abertas((int)$cA);
+afirmar(count($ab) === 2 && $ab[0]['status'] === 'OVERDUE', 'financeiro: em aberto da clínica, vencida primeiro');
+$ex = portal_extrato((int)$cA, $mes);
+afirmar(count($ex) >= 2 && !in_array($deB, array_column($ex, 'id')), 'financeiro: extrato do mês só da clínica');
+$rs = portal_financeiro_resumo((int)$cA, $mes);
+afirmar($rs['pago'] === 50000 && $rs['pagas'] === 1, 'financeiro: pago no mês');
+afirmar(portal_nf(cobranca_por_id($pg)) === ['NF nº 123', 'https://nf.test/123.pdf'], 'financeiro: nota fiscal emitida com link');
+afirmar(portal_nf(cobranca_por_id($ab[0]['id']))[0] === '—', 'financeiro: em aberto não tem nota');
+afirmar(portal_cobranca($deB, (int)$cA) === null && portal_cobranca($pg, (int)$cA) !== null, 'financeiro: cobrança de outra clínica não abre');
+$csv = portal_extrato_csv($ex);
+afirmar(str_starts_with($csv, "\xEF\xBB\xBF") && str_contains($csv, 'Caso;Descrição;Vencimento') && str_contains($csv, ';500,00;'), 'financeiro: CSV com ponto e vírgula e valor em reais', substr($csv, 0, 200));
+// novidade de pagamento sem caso (ex.: mensalidade)
+cobranca_aplicar($ab[1]['id'] ?? $ab[0]['id'], ['status' => 'RECEIVED', 'paymentDate' => date('Y-m-d')]);
+afirmar(str_contains(portal_novidades(portal_usuario_por_id((int)$r))[0]['texto'], 'Pagamento de R$'), 'novidades: pagamento recebido avisa a clínica');
+
+// ---------- Etapa 4: pedir escaneamento ----------
+$livres = portal_horarios_livres();
+$dia1 = array_key_first($livres);
+afirmar(count($livres) === 8 && (int)date('N', strtotime($dia1)) <= 5 && $dia1 > date('Y-m-d') && $livres[$dia1] === PORTAL_SLOTS, 'pedir: 8 dias úteis a partir de amanhã, com todos os horários');
+$uResp = portal_usuario_por_id((int)$r); $uDent = portal_usuario_por_id((int)$dent);
+[$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00"], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'iniciais') && str_contains(implode(' ', $e), 'escaneado'), 'pedir: sem paciente nem procedimento é recusado', $e);
+[$x, $e] = portal_pedido_criar(['quando' => "$dia1 07:00", 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'não está mais livre'), 'pedir: horário fora da grade é recusado');
+$sab = date('Y-m-d', strtotime('next saturday'));
+[$x, $e] = portal_pedido_criar(['dia' => $sab, 'periodo' => 'manha', 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'segunda a sexta'), 'pedir: sábado é recusado');
+[$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'implantes_multiplos', 'implantes' => '7'], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), '2 a 4'), 'pedir: nº de implantes fora da faixa é recusado');
+[$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'coroas', 'dentista_id' => $dB], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'dentista da clínica'), 'pedir: dentista de outra clínica é recusado');
+[$p, $e] = portal_pedido_validar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'implante_unitario'], (int)$cA, null);
+afirmar(!$e && $p['implantes'] === 1, 'pedir: implante unitário já conta 1 implante', $e);
+$est = portal_pedido_estimativa($p, clinica_por_id((int)$cA));
+afirmar($est['total'] !== null && $est['total'] >= 19000 && count($est['itens']) === 2, 'pedir: estimativa com escaneamento e deslocamento', $est['total']);
+[$pid, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'coroas', 'dentista_id' => $dA, 'obs' => 'Dente 16'], $uResp);
+$ped = atendimento_por_id((int)$pid);
+afirmar($pid && $ped['status'] === 'pre_agendado' && (int)$ped['clinica_id'] === (int)$cA && $ped['data_hora'] === "$dia1 08:00:00" && str_contains($ped['obs'], 'Pedido pelo portal (Mariana)') && str_contains($ped['obs'], 'Dente 16'), 'pedir: vira atendimento pré-agendado da clínica', $e);
+afirmar((int)$ped['valor_centavos'] === portal_pedido_estimativa(portal_pedido_validar(['quando' => "$dia1 09:30", 'paciente' => 'JS', 'procedimento' => 'coroas'], (int)$cA, null)[0], clinica_por_id((int)$cA))['total'], 'pedir: valor do atendimento = estimativa');
+afirmar(str_contains(portal_novidades(portal_usuario_por_id((int)$r))[0]['texto'], 'recebido'), 'pedir: novidade de pedido recebido');
+$livres2 = portal_horarios_livres();
+afirmar(!in_array('08:00', $livres2[$dia1], true) && in_array('09:30', $livres2[$dia1], true), 'pedir: o horário pedido sai da grade (até 90 min de distância)');
+[$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'XY', 'procedimento' => 'coroas'], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'não está mais livre'), 'pedir: o mesmo horário não pode ser pedido duas vezes');
+[$did, $e] = portal_pedido_criar(['dia' => date('Y-m-d', strtotime($dia1 . ' +7 days')), 'periodo' => 'tarde', 'paciente' => 'AB', 'procedimento' => 'orto', 'dentista_id' => $dB], $uDent);
+$pd = atendimento_por_id((int)$did);
+afirmar($did && (int)$pd['dentista_id'] === (int)$dA && str_ends_with($pd['data_hora'], '14:00:00') && str_contains($pd['obs'], 'Prefere tarde'), 'pedir: dentista sempre pede para si; período vira 14h com aviso', $e);
+atendimento_mudar_status((int)$pid, 'agendado', 1);
+afirmar(str_contains(portal_novidades(portal_usuario_por_id((int)$r))[0]['texto'], 'confirmado: escaneamento em'), 'pedir: confirmar no painel avisa a clínica');
