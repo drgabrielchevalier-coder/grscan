@@ -450,6 +450,8 @@ function db_migrar_gestao(PDO $pdo): void {
     foreach (['pessoa', 'cep', 'numero', 'complemento', 'bairro', 'uf'] as $col)
         if (!in_array($col, $cols, true)) db_coluna_garantir($pdo, 'clinicas', $col, "TEXT NOT NULL DEFAULT ''");
     if (!in_array('pessoa', $cols, true)) $pdo->exec("UPDATE clinicas SET pessoa = CASE WHEN length(documento) = 11 THEN 'PF' ELSE 'PJ' END");
+    // Atendimentos: ids dos eventos criados no Google Agenda (JSON)
+    if (!in_array('google_eventos', db_colunas($pdo, 'atendimentos'), true)) db_coluna_garantir($pdo, 'atendimentos', 'google_eventos', "TEXT NOT NULL DEFAULT ''");
     // Laboratórios: endereço
     $cols = db_colunas($pdo, 'laboratorios');
     if (!in_array('endereco', $cols, true)) db_coluna_garantir($pdo, 'laboratorios', 'endereco', "TEXT NOT NULL DEFAULT ''");

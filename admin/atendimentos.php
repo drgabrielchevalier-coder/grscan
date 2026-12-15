@@ -24,12 +24,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($ok && $antes && atendimento_por_id($id)['data_hora'] !== $antes['data_hora']) {
             $wa = wa_auto('remarcado', $id, ['{data_anterior}' => date('d/m/Y \à\s H:i', strtotime($antes['data_hora']))], $aid);
         }
-        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=salvo' . $wa, true, 303); exit; }
+        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=salvo' . $wa . atd_google_param(), true, 303); exit; }
     } elseif ($acao === 'status' && $id) {
         $deWa = atendimento_por_id($id)['status'] ?? '';
         [$ok, $m] = atendimento_mudar_status($id, (string)($_POST['para'] ?? ''), $aid, (string)($_POST['nota'] ?? ''));
         $paraWa = $_POST['para'] ?? '';
-        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=status' . ($paraWa === 'cancelado' || ($paraWa === 'agendado' && $deWa === 'pre_agendado') ? wa_auto($paraWa, $id, [], $aid) : ''), true, 303); exit; }
+        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=status' . atd_google_param() . ($paraWa === 'cancelado' || ($paraWa === 'agendado' && $deWa === 'pre_agendado') ? wa_auto($paraWa, $id, [], $aid) : ''), true, 303); exit; }
         $erros = [$m];
     }
 }
@@ -279,6 +279,7 @@ if ($id) {
 <h1>Atendimento <?= h($a['numero']) ?> <span class="status status--<?= h($a['status']) ?>"><?= h(ATD_STATUS[$a['status']] ?? $a['status']) ?></span></h1>
 <?= !$erros && isset($MSG[$_GET['ok'] ?? '']) ? aviso($MSG[$_GET['ok']], 'ok') : '' ?>
 <?= $erros ? aviso('Não foi salvo: ' . implode(' ', $erros)) : '' ?>
+<?= isset(ATD_GOOGLE_AVISOS[$_GET['google'] ?? '']) ? aviso(...ATD_GOOGLE_AVISOS[$_GET['google']]) : '' ?>
 <?= ['enviado' => aviso('Mensagem enviada pelo WhatsApp.', 'ok'), 'fila' => aviso('WhatsApp desconectado: a mensagem ficou na fila e sai quando reconectar.'), 'erro' => aviso('A mensagem automática do WhatsApp não foi enviada: veja o cartão WhatsApp.')][$_GET['wa'] ?? ''] ?? '' ?>
 <?= isset($_GET['wa_aviso']) ? aviso(mb_substr((string)$_GET['wa_aviso'], 0, 200)) : '' ?>
 <?= ($_GET['erro'] ?? '') === 'link' ? aviso('Envie pelo menos um arquivo antes de gerar o link.') : '' ?>
@@ -293,6 +294,7 @@ if ($id) {
     <dt>Paciente</dt><dd><?= h($a['paciente_ref']) ?></dd>
     <dt>Laboratório</dt><dd><?= h($a['laboratorio_nome'] ?: '—') ?></dd>
     <dt>Valor</dt><dd><?= brl_painel($a['valor_centavos'] === null ? null : (int)$a['valor_centavos']) ?></dd>
+    <?php if ($a['google_eventos'] !== ''): ?><dt>Google Agenda</dt><dd id="google-agenda">Na agenda (escaneamento e deslocamento)</dd><?php endif; ?>
     <?php if ($a['endereco']): ?><dt>Endereço</dt><dd><?= h($a['endereco']) ?></dd><?php endif; ?>
     <?php if ($orc): ?><dt>Orçamento</dt><dd><a href="orcamentos.php?id=<?= (int)$orc['id'] ?>"><?= h($orc['numero']) ?></a></dd><?php endif; ?>
     <?php if ($a['obs']): ?><dt>Observações</dt><dd><?= nl2br(h($a['obs'])) ?></dd><?php endif; ?>
