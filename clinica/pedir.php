@@ -33,15 +33,15 @@ $escondidos = function (array $d, array $so) { $o = ''; foreach ($so as $k) if (
 $procs = portal_procedimentos();
 portal_inicio('Pedir escaneamento', $u); ?>
 <div class="ola"><div><span class="ag-eyebrow">PEDIR ESCANEAMENTO</span>
-<?php if ($passo === 1): ?><h1>Quando fica <em>bom</em> para vocês?</h1><p>Horários livres na agenda da GR Scan<?= $cli['endereco'] !== '' ? ', no endereço da clínica (' . h($cli['endereco']) . ')' : '' ?>.</p>
+<?php if ($passo === 1): ?><h1>Quando fica <em>bom</em> para vocês?</h1><p>Horários livres na agenda da GR Scan<?= $cli['endereco'] !== '' ? ', já contando o deslocamento até a clínica (' . h($cli['endereco']) . ')' : '' ?>.</p>
 <?php elseif ($passo === 2): ?><h1>O que vamos <em>escanear</em>?</h1><p id="pedir-quando"><?= h($quandoTexto($d)) ?> · <a href="pedir.php">trocar</a></p>
 <?php else: ?><h1>Confira o <em>pedido</em></h1><p id="pedir-quando"><?= h($quandoTexto($d)) ?></p><?php endif; ?>
 </div></div>
 <div class="passos" aria-label="Passos"><span<?= $passo === 1 ? ' class="ativo"' : '' ?>>1 · Quando</span><span<?= $passo === 2 ? ' class="ativo"' : '' ?>>2 · O quê</span><span<?= $passo === 3 ? ' class="ativo"' : '' ?>>3 · Confirmar</span></div>
 <?php foreach ($erros as $e) echo aviso($e); ?>
 
-<?php if ($passo === 1): $livres = portal_horarios_livres(); ?>
-<section class="cartao"><?php if (!$livres): ?><p class="recentes-vazio">Sem horários livres nos próximos dias. Escolha o dia e o período abaixo: a GR Scan sugere o horário.</p>
+<?php if ($passo === 1): $livres = portal_horarios_livres($cli); ?>
+<section class="cartao"><?php if (!$livres): ?><p class="recentes-vazio">Não foi possível mostrar os horários livres agora. Escolha o dia e o período abaixo: a GR Scan confirma o horário.</p>
 <?php else: ?><div class="slots" id="slots"><?php foreach ($livres as $dia => $horas): $t = strtotime($dia); ?>
   <div class="slot-dia"><h3><?= ucfirst($DIAS[(int)date('w', $t)]) ?>, <?= date('d/m', $t) ?></h3><div><?php foreach ($horas as $hr): ?><a href="pedir.php?quando=<?= rawurlencode("$dia $hr") ?>"><?= $hr ?></a><?php endforeach; ?></div></div>
 <?php endforeach; ?></div><?php endif; ?></section>

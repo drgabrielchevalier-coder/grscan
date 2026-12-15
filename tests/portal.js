@@ -11,7 +11,8 @@ const PORTA = 8194, BASE = "http://127.0.0.1:" + PORTA;
 const SENHA = "senha-forte-do-teste-123";
 const SHOTS = process.env.GRSCAN_CAPTURAS || "";
 const FAKE = DADOS + "-asaas";
-const ENV = { ...process.env, GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1", GRSCAN_ASAAS_URL: "http://127.0.0.1:8203/v3", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+const HG = {}; for (let i = 1, n = 0; n < 10; i++) { const d = new Date(Date.now() + i * 864e5); if (d.getDay() % 6) { HG[d.toISOString().slice(0, 10)] = ["08:00", "10:15", "14:05"]; n++; } }
+const ENV = { ...process.env, GRSCAN_PORTAL_HORARIOS: JSON.stringify(HG), GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1", GRSCAN_ASAAS_URL: "http://127.0.0.1:8203/v3", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
 const results = [];
 const ok = (name, cond, info = "") => { results.push({ name, pass: !!cond }); console.log((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  -> " + String(info).slice(0, 300))); };
 

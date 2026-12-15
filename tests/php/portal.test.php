@@ -181,17 +181,24 @@ cobranca_aplicar($ab[1]['id'] ?? $ab[0]['id'], ['status' => 'RECEIVED', 'payment
 afirmar(str_contains(portal_novidades(portal_usuario_por_id((int)$r))[0]['texto'], 'Pagamento de R$'), 'novidades: pagamento recebido avisa a clínica');
 
 // ---------- Etapa 4: pedir escaneamento ----------
-$livres = portal_horarios_livres();
+putenv('GRSCAN_PORTAL_HORARIOS=');
+afirmar(portal_horarios_livres(clinica_por_id((int)$cA)) === [], 'pedir: sem a agenda do Google não inventa horários');
+$HG = ['08:00', '09:30', '11:00', '14:05'];
+$fakeG = [date('Y-m-d') => $HG];
+for ($i = 1, $t = strtotime('tomorrow'); count($fakeG) < 11; $t = strtotime('+1 day', $t)) if ((int)date('N', $t) <= 5) $fakeG[date('Y-m-d', $t)] = $HG;
+putenv('GRSCAN_PORTAL_HORARIOS=' . json_encode($fakeG));
+$livres = portal_horarios_livres(clinica_por_id((int)$cA));
 $dia1 = array_key_first($livres);
-afirmar(count($livres) === 8 && (int)date('N', strtotime($dia1)) <= 5 && $dia1 > date('Y-m-d') && $livres[$dia1] === PORTAL_SLOTS, 'pedir: 8 dias úteis a partir de amanhã, com todos os horários');
+afirmar(count($livres) === 8 && $dia1 > date('Y-m-d') && $livres[$dia1] === $HG, 'pedir: horários vêm do Google Agenda, a partir de amanhã, 8 dias', $livres);
 $uResp = portal_usuario_por_id((int)$r); $uDent = portal_usuario_por_id((int)$dent);
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00"], $uResp);
 afirmar(!$x && str_contains(implode(' ', $e), 'iniciais') && str_contains(implode(' ', $e), 'escaneado'), 'pedir: sem paciente nem procedimento é recusado', $e);
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 07:00", 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
 afirmar(!$x && str_contains(implode(' ', $e), 'não está mais livre'), 'pedir: horário fora da grade é recusado');
-$sab = date('Y-m-d', strtotime('next saturday'));
-[$x, $e] = portal_pedido_criar(['dia' => $sab, 'periodo' => 'manha', 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
-afirmar(!$x && str_contains(implode(' ', $e), 'segunda a sexta'), 'pedir: sábado é recusado');
+[$x, $e] = portal_pedido_criar(['dia' => date('Y-m-d', strtotime('next sunday')), 'periodo' => 'manha', 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'domingos'), 'pedir: domingo é recusado');
+[$x, $e] = portal_pedido_criar(['dia' => date('Y-m-d', strtotime('next saturday')), 'periodo' => 'tarde', 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'só de manhã'), 'pedir: sábado à tarde é recusado');
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'implantes_multiplos', 'implantes' => '7'], $uResp);
 afirmar(!$x && str_contains(implode(' ', $e), '2 a 4'), 'pedir: nº de implantes fora da faixa é recusado');
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'coroas', 'dentista_id' => $dB], $uResp);
@@ -205,7 +212,7 @@ $ped = atendimento_por_id((int)$pid);
 afirmar($pid && $ped['status'] === 'pre_agendado' && (int)$ped['clinica_id'] === (int)$cA && $ped['data_hora'] === "$dia1 08:00:00" && str_contains($ped['obs'], 'Pedido pelo portal (Mariana)') && str_contains($ped['obs'], 'Dente 16'), 'pedir: vira atendimento pré-agendado da clínica', $e);
 afirmar((int)$ped['valor_centavos'] === portal_pedido_estimativa(portal_pedido_validar(['quando' => "$dia1 09:30", 'paciente' => 'JS', 'procedimento' => 'coroas'], (int)$cA, null)[0], clinica_por_id((int)$cA))['total'], 'pedir: valor do atendimento = estimativa');
 afirmar(str_contains(portal_novidades(portal_usuario_por_id((int)$r))[0]['texto'], 'recebido'), 'pedir: novidade de pedido recebido');
-$livres2 = portal_horarios_livres();
+$livres2 = portal_horarios_livres(clinica_por_id((int)$cA));
 afirmar(!in_array('08:00', $livres2[$dia1], true) && in_array('09:30', $livres2[$dia1], true), 'pedir: o horário pedido sai da grade (até 90 min de distância)');
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'XY', 'procedimento' => 'coroas'], $uResp);
 afirmar(!$x && str_contains(implode(' ', $e), 'não está mais livre'), 'pedir: o mesmo horário não pode ser pedido duas vezes');
