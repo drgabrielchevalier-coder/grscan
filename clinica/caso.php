@@ -27,6 +27,7 @@ portal_inicio('Caso ' . $a['numero'], $u); ?>
   <p id="caso-quando"><?= ucfirst($DIAS[(int)date('w', $t)]) ?>, <?= date('d/m/Y', $t) ?> às <?= date('H:i', $t) ?><?= $a['dentista_nome'] ? ' · ' . h($a['dentista_nome']) : '' ?><?= $a['laboratorio_nome'] ? ' · ' . h($a['laboratorio_nome']) : '' ?></p></div>
   <div><?= portal_status($a['status']) ?></div></div>
 <?= !empty($erro) ? aviso($erro) : '' ?>
+<?= isset($_GET['pedido']) && $a['status'] === 'pre_agendado' ? aviso('Pedido enviado. A GR Scan confirma o horário em breve e você recebe o aviso aqui no portal.', 'ok') : '' ?>
 <div class="grade"><div>
 <section class="cartao" id="arquivos"><h2>Arquivos do <em>caso</em></h2>
 <?php if (!$arquivos): ?>

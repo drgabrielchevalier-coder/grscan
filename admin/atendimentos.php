@@ -26,8 +26,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=salvo' . $wa, true, 303); exit; }
     } elseif ($acao === 'status' && $id) {
+        $deWa = atendimento_por_id($id)['status'] ?? '';
         [$ok, $m] = atendimento_mudar_status($id, (string)($_POST['para'] ?? ''), $aid, (string)($_POST['nota'] ?? ''));
-        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=status' . (($_POST['para'] ?? '') === 'cancelado' ? wa_auto('cancelado', $id, [], $aid) : ''), true, 303); exit; }
+        $paraWa = $_POST['para'] ?? '';
+        if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=status' . ($paraWa === 'cancelado' || ($paraWa === 'agendado' && $deWa === 'pre_agendado') ? wa_auto($paraWa, $id, [], $aid) : ''), true, 303); exit; }
         $erros = [$m];
     }
 }
@@ -302,7 +304,7 @@ if ($id) {
     <form method="post" class="form-status<?= $p === 'cancelado' ? ' confirmar' : '' ?>"<?= $p === 'cancelado' ? ' data-pergunta="Cancelar este atendimento?"' : '' ?>><?= csrf_campo() ?>
       <input type="hidden" name="acao" value="status"><input type="hidden" name="para" value="<?= h($p) ?>">
       <?php if ($p === 'pago'): ?><input name="nota" required maxlength="500" placeholder="Como foi pago (ex.: PIX 12/12)" aria-label="Nota do pagamento"><?php endif; ?>
-      <button type="submit" class="btn <?= $p === 'cancelado' ? 'btn--perigo' : 'btn--gold' ?>" data-status="<?= h($p) ?>"><?= h(ATD_ACAO_ROTULO[$p] ?? $p) ?></button>
+      <button type="submit" class="btn <?= $p === 'cancelado' ? 'btn--perigo' : 'btn--gold' ?>" data-status="<?= h($p) ?>"><?= h($a['status'] === 'pre_agendado' && $p === 'agendado' ? 'Confirmar pedido' : ($a['status'] === 'pre_agendado' && $p === 'cancelado' ? 'Recusar pedido' : (ATD_ACAO_ROTULO[$p] ?? $p))) ?></button>
     </form>
     <?php endforeach; ?>
   </div><?php endif; ?>

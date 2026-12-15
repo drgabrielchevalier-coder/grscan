@@ -5,8 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/painel.php';   // aviso(), brl_painel()
 require_once __DIR__ . '/portal.php';
 
-const PORTAL_CSS_V = 4;
-const PORTAL_JS_V = 3;
+const PORTAL_CSS_V = 6;
+const PORTAL_JS_V = 4;
 
 function portal_icone(string $n): string {
     $d = [
@@ -31,8 +31,8 @@ function portal_menu(): array {
     return [
         ['index.php', 'Início', 'inicio', [], true],
         ['casos.php', 'Casos', 'casos', [], true],
-        ['pedir.php', 'Pedir escaneamento', 'pedir', [], false],
-        ['financeiro.php', 'Financeiro', 'financeiro', ['responsavel', 'secretaria'], false],
+        ['pedir.php', 'Pedir escaneamento', 'pedir', [], true],
+        ['financeiro.php', 'Financeiro', 'financeiro', ['responsavel', 'secretaria'], true],
         ['equipe.php', 'Clínica e equipe', 'clinica', ['responsavel'], true],
     ];
 }

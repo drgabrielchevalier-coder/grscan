@@ -20,6 +20,15 @@
   document.querySelectorAll(".sidebar a").forEach(function (a) {
     a.addEventListener("click", function () { var m = document.getElementById("menu-aberto"); if (m) m.checked = false; });
   });
+  // Copiar (Pix copia e cola)
+  document.querySelectorAll("[data-copiar]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var alvo = document.getElementById(b.getAttribute("data-copiar")); if (!alvo) return;
+      var feito = function () { var t = b.textContent; b.textContent = "Copiado ✓"; setTimeout(function () { b.textContent = t; }, 2000); };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(alvo.value).then(feito, function () { alvo.select(); document.execCommand("copy"); feito(); });
+      else { alvo.select(); document.execCommand("copy"); feito(); }
+    });
+  });
   // Código de 6 dígitos: só números
   var c = document.getElementById("codigo");
   if (c) c.addEventListener("input", function () { c.value = c.value.replace(/\D/g, "").slice(0, 6); });

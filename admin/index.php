@@ -21,12 +21,14 @@ $st->execute([$mes]);
 $recebidoMes = $recCob + $recAtd;
 $versao = precos_versao_vigente();
 $precosEm = (string)$q('SELECT criado_em FROM precos_versoes WHERE id = ?', [$versao]);
+$pedidos = (int)$q("SELECT COUNT(*) FROM atendimentos WHERE status = 'pre_agendado' AND excluido_em IS NULL");
 $proximos = agenda_listar($hoje, date('Y-m-d', strtotime('+1 day')));
 $ultimos = db()->query('SELECT id, numero, criado_em, dados_json, total_centavos, subtotal_centavos, pendente, status FROM orcamentos WHERE excluido_em IS NULL ORDER BY id DESC LIMIT 5')->fetchAll();
 
 painel_inicio('Início', $admin);
 ?>
 <h1>Painel GR Scan</h1>
+<?php if ($pedidos): ?><p class="aviso aviso--marca" id="aviso-pedidos"><a href="atendimentos.php?status=pre_agendado&amp;de=<?= h(date('Y-m-d', strtotime('-1 year'))) ?>&amp;ate=<?= h(date('Y-m-d', strtotime('+1 year'))) ?>"><?= $pedidos === 1 ? '1 pedido de escaneamento aguarda confirmação' : $pedidos . ' pedidos de escaneamento aguardam confirmação' ?> →</a></p><?php endif; ?>
 <div class="kpis">
   <div class="kpi"><span>Orçamentos aguardando resposta</span><b><?= $novos ?></b></div>
   <div class="kpi"><span>Orçamentos no mês</span><b><?= $noMes ?></b></div>
