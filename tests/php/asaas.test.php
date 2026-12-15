@@ -147,6 +147,17 @@ afirmar(assinatura_cancelar((int)$sid, 1) === null && assinatura_por_id((int)$si
 // Rotina e resumo
 db()->prepare("UPDATE cobrancas SET atualizado_em = '2026-01-01 00:00:00', vencimento = ? WHERE id = ?")->execute([date('Y-m-d'), $cob4]);
 afirmar(asaas_rotina(true)['asaas'] === 'ok' && asaas_rotina()['asaas'] === 'aguardando', 'rotina: roda e espera 30 minutos');
+// Rotina não repete sozinha nota recusada (cada tentativa criaria outra nota com erro); repete a que nunca saiu
+$cobNf = function ($nfStatus, $nfErro) use ($cid) {
+    db()->prepare("INSERT INTO cobrancas (clinica_id, descricao, valor_centavos, forma, vencimento, status, pago_em, nf_status, nf_erro, criado_em, atualizado_em) VALUES (?, 'NF rotina', 1000, 'PIX', ?, 'RECEIVED', ?, ?, ?, ?, ?)")
+        ->execute([$cid, date('Y-m-d'), date('Y-m-d'), $nfStatus, $nfErro, agora(), agora()]);
+    return (int)db()->lastInsertId();
+};
+$nfRecusada = $cobNf('ERROR', 'GW000004 código de tributação municipal incorreto');
+$nfNunca = $cobNf('', 'Complete o cadastro da clínica para emitir a nota: falta CEP.');
+$nInv = count($estado()['invoices']);
+asaas_rotina(true);
+afirmar(cobranca_por_id($nfNunca)['nf_id'] !== '' && cobranca_por_id($nfRecusada)['nf_id'] === '' && count($estado()['invoices']) === $nInv + 1, 'rotina: refaz só a nota que nunca saiu, não a recusada');
 $r = cobrancas_resumo();
 afirmar($r['recebido_mes'] >= 38500 + 20000 + 9000 && $r['a_receber'] >= 10000, 'resumo: a receber e recebido no mês', $r);
 afirmar(!str_contains($chamadas(), '$aact'), 'segurança: a chave nunca vai no corpo das chamadas');
