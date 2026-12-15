@@ -18,23 +18,24 @@ portal_inicio('Início', $u); ?>
     <?php if ($p): ?><b><?= date('d/m', $t) ?> <i><?= $DIAS[(int)date('w', $t)] ?> · <?= date('H:i', $t) ?></i></b>
       <small><?= h($p['dentista_nome'] ?: 'Dentista a definir') ?><?= $p['paciente_ref'] !== '' ? ' · paciente ' . h($p['paciente_ref']) : '' ?></small>
     <?php else: ?><b>—</b><small>Nenhum horário marcado</small><?php endif; ?></div>
-  <div class="card" id="card-andamento"><span>Casos em andamento</span><b><?= $r['andamento'] ?></b><small><?= $r['aguardando'] ?> aguardando escaneamento</small></div>
-  <div class="card" id="card-arquivos"><span>Arquivos prontos</span><b><?= $r['arquivos'] ?></b><small>nos últimos 30 dias</small></div>
+  <a class="card" id="card-andamento" href="casos.php?filtro=andamento"><span>Casos em andamento</span><b><?= $r['andamento'] ?></b><small><?= $r['aguardando'] ?> aguardando escaneamento</small></a>
+  <a class="card" id="card-arquivos" href="casos.php?filtro=arquivos"><span>Arquivos prontos</span><b><?= $r['arquivos'] ?></b><small>nos últimos 30 dias</small></a>
 <?php if (!$ehDentista): $a = $r['aberto']; ?>
   <div class="card<?= (int)$a['n'] ? ' card--alerta' : '' ?>" id="card-aberto"><span>Em aberto para pagar</span><b><?= brl_painel((int)$a['total']) ?></b>
     <small><?= (int)$a['n'] ? (int)$a['n'] . ((int)$a['n'] === 1 ? ' cobrança' : ' cobranças') . ($a['vence'] ? ' · vence ' . date('d/m', strtotime($a['vence'])) : '') : 'Nada em aberto' ?></small></div>
 <?php endif; ?>
 </div>
 <div class="grade"><section class="cartao"><h2>Casos <em>recentes</em></h2>
+<p class="mais-link mais-link--topo"><a href="casos.php">Ver todos →</a></p>
 <?php if (!$r['recentes']): ?><p class="recentes-vazio" id="recentes-vazio">Ainda não há casos. Quando a GR Scan agendar um escaneamento, ele aparece aqui.</p>
 <?php else: ?><div class="tabela-wrap"><table class="tabela" id="recentes"><thead><tr><th>Nº</th><th>Data</th><?= $ehDentista ? '' : '<th>Dentista</th>' ?><th>Paciente</th><th>Situação</th></tr></thead><tbody>
 <?php foreach ($r['recentes'] as $c): ?>
-  <tr><td>#<?= h($c['numero']) ?></td><td><?= date('d/m H:i', strtotime($c['data_hora'])) ?></td><?= $ehDentista ? '' : '<td>' . h($c['dentista_nome'] ?: '—') . '</td>' ?><td><?= h($c['paciente_ref'] ?: '—') ?></td><td><?= portal_status($c['status']) ?></td></tr>
+  <tr><td><a href="caso.php?id=<?= (int)$c['id'] ?>">#<?= h($c['numero']) ?></a></td><td><?= date('d/m H:i', strtotime($c['data_hora'])) ?></td><?= $ehDentista ? '' : '<td>' . h($c['dentista_nome'] ?: '—') . '</td>' ?><td><?= h($c['paciente_ref'] ?: '—') ?></td><td><?= portal_status($c['status']) ?></td></tr>
 <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
-<section class="cartao"><h2>Chegando <em>em breve</em></h2><ul class="nov">
-  <li><span>Casos com os <b>arquivos para baixar</b></span><small>próxima versão</small></li>
-  <li><span><b>Pedir escaneamento</b> pelo portal, com a agenda da GR Scan</span><small>em breve</small></li>
-  <?php if (!$ehDentista): ?><li><span><b>Financeiro</b>: boletos, Pix e notas fiscais</span><small>em breve</small></li><?php endif; ?>
-</ul></section></div>
+<section class="cartao"><h2>Novidades <em>para você</em></h2>
+<?php $nov = portal_novidades($u, 5); if (!$nov): ?><p class="recentes-vazio">Nenhuma novidade por enquanto. Avisamos aqui quando um caso mudar de situação.</p>
+<?php else: ?><ul class="nov" id="inicio-novidades"><?php foreach ($nov as $n): ?><li><span><?= $n['link'] !== '' ? '<a href="' . h($n['link']) . '">' . h($n['texto']) . '</a>' : h($n['texto']) ?></span><small><?= portal_quando($n['criado_em']) ?></small></li><?php endforeach; ?></ul>
+<p class="mais-link"><a href="novidades.php">Ver todas as novidades →</a></p><?php endif; ?>
+</section></div>
 <?php portal_fim();

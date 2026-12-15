@@ -429,6 +429,17 @@ function db_migrar_gestao(PDO $pdo): void {
         criado_em TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS portal_codigos_usuario ON portal_codigos(usuario_id);
+    CREATE TABLE IF NOT EXISTS portal_novidades (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        clinica_id INTEGER NOT NULL REFERENCES clinicas(id),
+        atendimento_id INTEGER REFERENCES atendimentos(id) ON DELETE SET NULL,
+        dentista_id INTEGER REFERENCES dentistas(id),
+        tipo TEXT NOT NULL DEFAULT 'caso',
+        texto TEXT NOT NULL,
+        link TEXT NOT NULL DEFAULT '',
+        criado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS portal_novidades_clinica ON portal_novidades(clinica_id, criado_em);
     ");
     $cols = db_colunas($pdo, 'wa_conversas');
     foreach (['ia_estado' => "TEXT NOT NULL DEFAULT 'ativa'", 'ia_motivo' => "TEXT NOT NULL DEFAULT ''", 'ia_pausa_ate' => "TEXT NOT NULL DEFAULT ''",

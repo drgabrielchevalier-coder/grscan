@@ -81,7 +81,13 @@ const ultima = () => mensagens().slice(-1)[0] || {};
       [$db] = dentista_salvar((int)$b, ['nome' => 'Dr. Beto'], null, 1);
       $ag = function ($c, $d, $n, $s, $dias) { db()->prepare('INSERT INTO atendimentos (numero, clinica_id, dentista_id, paciente_ref, data_hora, status, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$n, $c, $d, 'J.P.', date('Y-m-d H:i:s', strtotime("$dias days")), $s, agora(), agora()]); };
       $ag($a, $da, 'SB-0142', 'confirmado', 3); $ag($a, null, 'SB-0139', 'arquivos_enviados', -2); $ag($b, $db, 'OR-0007', 'agendado', 1);
-      echo json_encode(['a' => $a, 'b' => $b, 'da' => $da, 'db' => $db]);`));
+      $id = fn($n) => (int)db()->query("SELECT id FROM atendimentos WHERE numero = '$n'")->fetchColumn();
+      atendimento_itens_salvar($id('SB-0139'), [['dente' => '36', 'marca_implante' => 'Neodent', 'scan_body' => 'Neodent GM', 'tibase' => '1,5']]);
+      @mkdir(pasta_arquivos() . '/t', 0700, true); file_put_contents(pasta_arquivos() . '/t/arcada.stl', 'solid arcada');
+      db()->prepare('INSERT INTO arquivos (atendimento_id, nome, caminho, tamanho, sha256, criado_em, apagar_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$id('SB-0139'), '0139-arcada.stl', 't/arcada.stl', 12, 'x', agora(), data_mais_dias(90)]);
+      $arq = (int)db()->lastInsertId();
+      echo json_encode(['a' => $a, 'b' => $b, 'da' => $da, 'db' => $db, 'c142' => $id('SB-0142'), 'c139' => $id('SB-0139'), 'arq' => $arq]);`));
 
     ok("painel: menu Operação tem 'Acessos do portal'", (await p.locator('.sidebar a[href="acessos.php"]').count()) === 1);
     await p.goto(BASE + "/admin/acessos.php");
@@ -111,7 +117,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     ok("início: 4 cartões (com Em aberto)", (await resp.locator("#cards .card").count()) === 4 && (await resp.locator("#card-aberto").count()) === 1);
     ok("início: casos recentes da clínica", (await resp.textContent("#recentes")).includes("SB-0142") && !(await resp.textContent("#recentes")).includes("OR-0007"));
     ok("início: Equipe no menu do Responsável", (await resp.locator('.sidebar a[href="equipe.php"]').count()) === 1);
-    ok("início: itens futuros marcados em breve", (await resp.locator(".sidebar .nav-item--breve").count()) === 3);
+    ok("início: itens futuros marcados em breve", (await resp.locator(".sidebar .nav-item--breve").count()) === 2);
     await foto(resp, "portal-inicio");
     await resp.goto(BASE + "/clinica/convite.php?t=" + convite[1]);
     ok("convite: link usado não vale de novo", (await resp.textContent("h1")).includes("vencido"));
@@ -147,6 +153,37 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     await resp.waitForURL(/clinica\/index\.php/);
     ok("entrar com senha: funciona", (await resp.textContent("h1")).includes("Mariana"));
 
+    // ---------- Casos e arquivos (etapa 2) ----------
+    await resp.click('.sidebar a[href="casos.php"]');
+    ok("casos: lista os casos da clínica", (await resp.locator("#casos tbody tr").count()) === 2 && !(await resp.textContent("#casos")).includes("OR-0007"));
+    await resp.click("#filtros >> text=Arquivos prontos");
+    ok("casos: filtro arquivos prontos", (await resp.locator("#casos tbody tr").count()) === 1 && (await resp.textContent("#casos")).includes("SB-0139"));
+    await resp.goto(BASE + "/clinica/casos.php?busca=zzz");
+    ok("casos: busca sem resultado avisa", await resp.isVisible("#casos-vazio"));
+    await resp.goto(BASE + "/clinica/casos.php");
+    await resp.click("#casos >> text=#SB-0139");
+    ok("caso: abre com arquivos, componentes e andamento", (await resp.textContent("#tabela-arquivos")).includes("0139-arcada.stl") && (await resp.textContent("#itens")).includes("Neodent GM") && (await resp.locator("#linha-do-tempo li").count()) >= 2);
+    const dl = await resp.request.get(BASE + "/clinica/baixar.php?id=" + ids.arq);
+    ok("baixar: arquivo do caso", dl.status() === 200 && (await dl.text()) === "solid arcada", dl.status());
+    const csrf = await resp.getAttribute("form.acoes-caso input[name=csrf]", "value");
+    const lab = await resp.request.post(BASE + "/clinica/caso.php?id=" + ids.c139, { form: { csrf, id: String(ids.c139), acao: "laboratorio" }, maxRedirects: 0 });
+    const destino = decodeURIComponent(lab.headers()["location"] || "");
+    ok("enviar ao laboratório: abre o WhatsApp com link de download", lab.status() === 303 && destino.startsWith("https://wa.me/") && /\/arquivos\/\?t=[A-Za-z0-9_-]{43}/.test(destino) && destino.includes("TiBase 1,5"), destino.slice(0, 200));
+    ok("caso: falar sobre o caso leva o número", decodeURIComponent(await resp.getAttribute("#falar-caso", "href")).includes("SB-0139"));
+    await foto(resp, "portal-caso");
+    const r404 = await resp.request.get(BASE + "/clinica/caso.php?id=999999");
+    ok("caso: inexistente dá 404", r404.status() === 404);
+
+    // ---------- Novidades (etapa 2) ----------
+    php(`atendimento_mudar_status(${ids.c142}, 'realizado', 1);`);
+    await resp.goto(BASE + "/clinica/index.php");
+    ok("sininho: mostra novidade nova", (await resp.textContent("#portal-sino")).trim() === "1");
+    ok("início: novidade do caso", (await resp.textContent("#inicio-novidades")).includes("SB-0142 realizado"));
+    await resp.click("#portal-sino");
+    ok("novidades: lista e marca como vista", (await resp.textContent("#novidades")).includes("SB-0142") && (await resp.locator("#portal-sino b").count()) === 0);
+    await resp.goto(BASE + "/clinica/index.php");
+    ok("sininho: zera depois de ver", (await resp.locator("#portal-sino b").count()) === 0);
+
     // ---------- Dentista: entra com código, vê só os dele ----------
     const dent = await novaPagina({ ...require("playwright").devices["iPhone 13"] });
     await dent.goto(BASE + "/clinica/entrar.php?modo=codigo");
@@ -160,6 +197,12 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     ok("código: entra no portal", (await dent.textContent("h1")).includes("Ana"));
     ok("dentista: sem cartão de valores em aberto", (await dent.locator("#card-aberto").count()) === 0);
     ok("dentista: só os casos dela", (await dent.textContent("#recentes")).includes("SB-0142") && !(await dent.textContent("#recentes")).includes("SB-0139"));
+    await dent.goto(BASE + "/clinica/casos.php");
+    ok("dentista: casos só os dela", (await dent.locator("#casos tbody tr").count()) === 1 && (await dent.textContent("#casos")).includes("SB-0142"));
+    ok("dentista: caso de outro dá 404", (await dent.request.get(BASE + "/clinica/caso.php?id=" + ids.c139)).status() === 404);
+    ok("dentista: arquivo de caso de outro dá 404", (await dent.request.get(BASE + "/clinica/baixar.php?id=" + ids.arq)).status() === 404);
+    ok("celular: casos sem rolagem lateral", await dent.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await dent.goto(BASE + "/clinica/index.php");
     const r3 = await dent.request.get(BASE + "/clinica/equipe.php", { maxRedirects: 0 });
     ok("dentista: Equipe dá 404", r3.status() === 404);
     ok("dentista: sem Financeiro nem Equipe no menu", !(await dent.textContent(".sidebar")).includes("Financeiro") && !(await dent.textContent(".sidebar")).includes("Equipe"));
@@ -177,6 +220,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     await outra.waitForURL(/clinica\/index\.php/);
     const rec = await outra.textContent("#recentes");
     ok("isolamento: clínica B vê só os casos dela", rec.includes("OR-0007") && !rec.includes("SB-0142"));
+    ok("isolamento: clínica B não abre caso nem arquivo da A", (await outra.request.get(BASE + "/clinica/caso.php?id=" + ids.c139)).status() === 404 && (await outra.request.get(BASE + "/clinica/baixar.php?id=" + ids.arq)).status() === 404);
     await outra.goto(BASE + "/clinica/equipe.php?editar=1");
     ok("isolamento: não edita pessoa de outra clínica", !(await outra.textContent("#equipe")).includes("Mariana") && (await outra.textContent("#convidar h2")).includes("Convidar"));
 

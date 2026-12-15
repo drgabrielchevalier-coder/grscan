@@ -1,5 +1,17 @@
 # Registro de alterações — GR Scan
 
+## 2.19 — 15/12/2026 — Portal das clínicas: casos, arquivos e novidades (etapa 2)
+- **Casos** no portal: lista com busca (nº do caso ou iniciais do paciente), filtros (em andamento, arquivos prontos,
+  concluídos, cancelados), filtro por dentista e páginas de 30. O papel Dentista vê só os próprios casos.
+- **Ficha do caso:** situação, andamento (linha do tempo), componentes (scan body e TiBase) e os **arquivos para
+  baixar**. Cada download fica registrado. "Enviar ao laboratório" abre o WhatsApp com um link de download que vale
+  30 dias; "Falar sobre este caso" abre o WhatsApp da GR Scan com o número do caso.
+- **Novidades e sininho:** a clínica é avisada quando um caso é agendado, confirmado, remarcado, realizado, quando os
+  arquivos ficam prontos e quando sai cobrança, pagamento ou nota fiscal. O sininho mostra quantas são novas; o
+  Início mostra as últimas. O papel Dentista não vê as novidades financeiras.
+- Início: os cartões "Casos em andamento" e "Arquivos prontos" abrem a lista já filtrada.
+- Lixeira: a exclusão definitiva de uma clínica também apaga os acessos e as novidades do portal dela.
+
 ## 2.18 — 14/12/2026 — Portal das clínicas: entrada e equipe (etapa 1)
 - Novo **portal das clínicas** em `/clinica` (cartão "Clínicas parceiras" da Área restrita agora abre o portal):
   - **Entrar** com e-mail e senha, ou **com um código de 6 números** que chega no WhatsApp (ou no e-mail).

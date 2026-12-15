@@ -17,6 +17,19 @@ const ASAAS_PAGOS = ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH', 'DUNNING_RECEI
 const ASAAS_ABERTOS = ['PENDING', 'OVERDUE', 'AWAITING_RISK_ANALYSIS'];
 const ASAAS_NF_STATUS = ['SCHEDULED' => 'Agendada', 'SYNCHRONIZED' => 'Enviada à prefeitura', 'AUTHORIZED' => 'Emitida',
     'PROCESSING_CANCELLATION' => 'Cancelando', 'CANCELED' => 'Cancelada', 'CANCELLATION_DENIED' => 'Cancelamento negado', 'ERROR' => 'Erro'];
+/* Novidade financeira para o portal da clínica */
+function cobranca_novidade(int $id, string $tipo): void {
+    $c = cobranca_por_id($id);
+    if (!$c) return;
+    $v = 'R$ ' . number_format((int)$c['valor_centavos'] / 100, 2, ',', '.');
+    $texto = match ($tipo) {
+        'nova' => "Nova cobrança de $v (" . $c['descricao'] . '), vence em ' . date('d/m', strtotime($c['vencimento'])) . '.',
+        'paga' => "Pagamento de $v recebido (" . $c['descricao'] . '). Obrigado!',
+        'nf' => 'Nota fiscal' . ($c['nf_numero'] !== '' ? ' nº ' . $c['nf_numero'] : '') . " emitida ($v).",
+        default => '',
+    };
+    if ($texto !== '') portal_novidade((int)$c['clinica_id'], 'financeiro', $texto, $c['atendimento_id'] ? (int)$c['atendimento_id'] : null, null, 'financeiro.php');
+}
 const ASAAS_EVENTOS = ['PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED', 'PAYMENT_OVERDUE', 'PAYMENT_DELETED',
     'PAYMENT_RESTORED', 'PAYMENT_REFUNDED', 'INVOICE_CREATED', 'INVOICE_UPDATED', 'INVOICE_SYNCHRONIZED', 'INVOICE_AUTHORIZED', 'INVOICE_CANCELED', 'INVOICE_ERROR'];
 
@@ -219,6 +232,7 @@ function cobranca_aplicar(int $id, array $p): void {
         'atualizado_em' => agora(),
     ];
     db()->prepare('UPDATE cobrancas SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($campos))) . ' WHERE id = ?')->execute([...array_values($campos), $id]);
+    if (!$c['atendimento_id'] && in_array($st, ASAAS_PAGOS, true) && !in_array($c['status'], ASAAS_PAGOS, true)) cobranca_novidade($id, 'paga');
     // Atendimento: pago no Asaas → "Pago"
     if ($c['atendimento_id'] && in_array($st, ASAAS_PAGOS, true) && !in_array($c['status'], ASAAS_PAGOS, true)) {
         $a = atendimento_por_id((int)$c['atendimento_id']);
@@ -268,7 +282,7 @@ function cobranca_criar(array $d, int $adminId): array {
     if ($atd && in_array($atd['status'], ['realizado', 'arquivos_enviados'], true)) {
         db()->prepare("UPDATE atendimentos SET status = 'faturado', atualizado_em = ? WHERE id = ?")->execute([agora(), $atd['id']]);
         atendimento_evento((int)$atd['id'], $adminId, $atd['status'], 'faturado', 'Cobrança gerada no Asaas.');
-    }
+    } else cobranca_novidade($id, 'nova');
     auditar($adminId, 'cobranca_criar', ['id' => $id, 'clinica' => $cli['nome'], 'valor' => $valor]);
     return [$id, [], false];
 }
@@ -298,7 +312,7 @@ function cobranca_registrar_recebida(array $d, int $adminId): array {
     if ($atd && !in_array($atd['status'], ['pago', 'cancelado'], true)) {
         db()->prepare("UPDATE atendimentos SET status = 'pago', atualizado_em = ? WHERE id = ?")->execute([agora(), $atd['id']]);
         atendimento_evento((int)$atd['id'], $adminId, $atd['status'], 'pago', 'Pagamento recebido fora do Asaas.');
-    }
+    } elseif (!$atd) cobranca_novidade($id, 'paga');
     auditar($adminId, 'cobranca_recebida_fora', ['id' => $id, 'clinica' => $cli['nome'], 'valor' => $valor]);
     return [$id, [], $nf ? nf_emitir($id, $adminId) : null, false];
 }
@@ -434,6 +448,7 @@ function cobranca_da_assinatura(array $s, array $p): array {
             (int)round((float)($p['value'] ?? 0) * 100), (string)($p['billingType'] ?? $s['forma']), $venc, agora(), agora()]);
     $id = (int)db()->lastInsertId();
     cobranca_aplicar($id, $p);
+    if (in_array((string)($p['status'] ?? 'PENDING'), ASAAS_ABERTOS, true)) cobranca_novidade($id, 'nova');
     return [$id, true];
 }
 
@@ -484,9 +499,11 @@ function nf_emitir(int $cobrancaId, ?int $adminId = null): ?string {
 
 function nf_aplicar(int $cobrancaId, array $nf): void {
     $st = (string)($nf['status'] ?? '');
+    $antes = cobranca_por_id($cobrancaId);
     db()->prepare('UPDATE cobrancas SET nf_id = ?, nf_status = ?, nf_numero = ?, nf_pdf = ?, nf_xml = ?, nf_erro = ?, atualizado_em = ? WHERE id = ?')->execute([
         (string)($nf['id'] ?? ''), $st, (string)($nf['number'] ?? ''), mb_substr((string)($nf['pdfUrl'] ?? ''), 0, 300), mb_substr((string)($nf['xmlUrl'] ?? ''), 0, 300),
         $st === 'ERROR' ? mb_substr((string)($nf['statusDescription'] ?? 'Erro na prefeitura.'), 0, 300) : '', agora(), $cobrancaId]);
+    if ($st === 'AUTHORIZED' && $antes && $antes['nf_status'] !== 'AUTHORIZED') cobranca_novidade($cobrancaId, 'nf');
 }
 
 /* ---------- WhatsApp ---------- */

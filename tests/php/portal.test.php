@@ -112,3 +112,44 @@ afirmar($rd['andamento'] === 1 && count($rd['recentes']) === 2 && (int)$rd['aber
 $rb = portal_resumo((int)$cB, null);
 afirmar(count($rb['recentes']) === 1 && $rb['recentes'][0]['numero'] === 'B-1', 'portal: clínica B não vê os casos da A');
 afirmar(count(portal_usuarios_todos('Clínica A')) === 3, 'portal: busca do painel por clínica');
+
+// ---------- Etapa 2: casos, arquivos e novidades ----------
+$aId = fn($n) => (int)db()->query("SELECT id FROM atendimentos WHERE numero = '$n'")->fetchColumn();
+[$lista, $tot] = portal_casos((int)$cA, null, []);
+afirmar($tot === 3 && count($lista) === 3, 'casos: clínica vê todos os casos dela');
+[, $tot] = portal_casos((int)$cA, (int)$dA, []);
+afirmar($tot === 2, 'casos: dentista vê só os dele');
+[, $tot] = portal_casos((int)$cA, null, ['filtro' => 'arquivos']);
+afirmar($tot === 1, 'casos: filtro arquivos prontos');
+[, $tot] = portal_casos((int)$cA, null, ['busca' => 'A-2']);
+afirmar($tot === 1, 'casos: busca pelo número');
+[, $tot] = portal_casos((int)$cA, null, ['dentista' => $dA]);
+afirmar($tot === 2, 'casos: filtro por dentista');
+afirmar(portal_caso($aId('B-1'), (int)$cA, null) === null, 'caso: de outra clínica não abre');
+afirmar(portal_caso($aId('A-2'), (int)$cA, (int)$dA) === null && portal_caso($aId('A-2'), (int)$cA, null) !== null, 'caso: dentista não abre caso de outro dentista');
+// arquivo
+@mkdir(pasta_arquivos() . '/t', 0700, true);
+file_put_contents(pasta_arquivos() . '/t/sup.stl', 'solid x');
+db()->prepare('INSERT INTO arquivos (atendimento_id, nome, caminho, tamanho, sha256, criado_em, apagar_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$aId('A-3'), 'sup.stl', 't/sup.stl', 7, 'x', agora(), data_mais_dias(90)]);
+$arq = (int)db()->lastInsertId();
+afirmar(portal_arquivo($arq, (int)$cA, (int)$dA) !== null && portal_arquivo($arq, (int)$cB, null) === null, 'baixar: arquivo só para a clínica (e o dentista) do caso');
+$caso = portal_caso($aId('A-3'), (int)$cA, null);
+[$msg] = portal_link_laboratorio($caso, portal_usuario_por_id((int)$r));
+preg_match('~/arquivos/\?t=([A-Za-z0-9_-]{43})~', (string)$msg, $m);
+afirmar(!empty($m[1]) && link_validar($m[1])[0] !== null, 'laboratório: link de download válido na mensagem', $msg);
+[$x, $e] = portal_link_laboratorio(portal_caso($aId('A-1'), (int)$cA, null), portal_usuario_por_id((int)$r));
+afirmar($x === null && str_contains($e, 'não tem arquivos'), 'laboratório: caso sem arquivos avisa');
+// novidades
+atendimento_mudar_status($aId('A-1'), 'confirmado', 1);
+$uResp = portal_usuario_por_id((int)$r); $uDent = portal_usuario_por_id((int)$dent);
+$nv = portal_novidades($uResp);
+afirmar($nv && str_contains($nv[0]['texto'], 'A-1 confirmado') && $nv[0]['link'] === 'caso.php?id=' . $aId('A-1'), 'novidades: confirmar o caso avisa a clínica');
+afirmar(portal_novidades($uDent) && portal_novidades($uDent)[0]['texto'] === $nv[0]['texto'], 'novidades: o dentista do caso também vê');
+portal_novidade((int)$cA, 'financeiro', 'Nova cobrança de teste');
+afirmar(portal_novidades($uResp)[0]['texto'] === 'Nova cobrança de teste' && portal_novidades($uDent)[0]['texto'] !== 'Nova cobrança de teste', 'novidades: dentista não vê as financeiras');
+afirmar(portal_novidades_novas($uResp) === 2, 'sininho: conta as novas');
+portal_novidades_vistas($uResp); sleep(1);
+afirmar(portal_novidades_novas(portal_usuario_por_id((int)$r)) === 0, 'sininho: zera depois de abrir');
+atendimento_mudar_status($aId('B-1'), 'confirmado', 1);
+afirmar(portal_novidades_novas(portal_usuario_por_id((int)$r)) === 0, 'novidades: caso de outra clínica não aparece');

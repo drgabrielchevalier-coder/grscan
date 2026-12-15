@@ -131,6 +131,7 @@ function lixeira_apagar(int $exclusaoId, ?int $adminId): bool {
             foreach ($pdo->query("SELECT * FROM arquivos WHERE atendimento_id IN ($L)")->fetchAll() as $f) if ($f['apagado_em'] === null) $arquivosDisco[] = $f;
             $pdo->exec("DELETE FROM downloads WHERE arquivo_id IN (SELECT id FROM arquivos WHERE atendimento_id IN ($L)) OR link_id IN (SELECT id FROM links_download WHERE atendimento_id IN ($L))");
             $pdo->exec("DELETE FROM links_download WHERE atendimento_id IN ($L)");
+            $pdo->exec("DELETE FROM portal_novidades WHERE atendimento_id IN ($L)");
             $pdo->exec("DELETE FROM arquivos WHERE atendimento_id IN ($L)");
             $pdo->exec("INSERT OR IGNORE INTO numeros_apagados (numero) SELECT numero FROM atendimentos WHERE id IN ($L)");
             $pdo->exec("DELETE FROM atendimentos WHERE id IN ($L)");
@@ -145,10 +146,21 @@ function lixeira_apagar(int $exclusaoId, ?int $adminId): bool {
         foreach ([['dentistas', 'dentista_id', 'Dentista', $dents], ['laboratorios', 'laboratorio_id', 'Laboratório', $labs]] as [$tab, $col, $rot, $lista]) {
             if (!$lista) continue;
             $L = $in($lista);
+            if ($tab === 'dentistas') { // portal: o acesso do dentista apagado fica bloqueado
+                $pdo->exec("UPDATE portal_novidades SET dentista_id = NULL WHERE dentista_id IN ($L)");
+                $pdo->exec("UPDATE portal_usuarios SET dentista_id = NULL, ativo = 0 WHERE dentista_id IN ($L)");
+            }
             $pdo->exec("UPDATE atendimentos SET obs = trim(obs || char(10) || '$rot: ' || (SELECT nome FROM $tab x WHERE x.id = atendimentos.$col) || ' (cadastro apagado)'), $col = NULL WHERE $col IN ($L)");
             $pdo->exec("DELETE FROM $tab WHERE id IN ($L)");
         }
-        if ($clinicas) $pdo->exec('DELETE FROM clinicas WHERE id IN (' . $in($clinicas) . ')');
+        if ($clinicas) {
+            $L = $in($clinicas);
+            $pdo->exec("DELETE FROM portal_novidades WHERE clinica_id IN ($L)");
+            $pdo->exec("DELETE FROM portal_links WHERE usuario_id IN (SELECT id FROM portal_usuarios WHERE clinica_id IN ($L))");
+            $pdo->exec("DELETE FROM portal_codigos WHERE usuario_id IN (SELECT id FROM portal_usuarios WHERE clinica_id IN ($L))");
+            $pdo->exec("DELETE FROM portal_usuarios WHERE clinica_id IN ($L)");
+            $pdo->exec("DELETE FROM clinicas WHERE id IN ($L)");
+        }
         $pdo->prepare('DELETE FROM exclusoes WHERE id = ?')->execute([$exclusaoId]);
         // Exclusões que ficaram vazias (itens apagados junto com a clínica)
         $pdo->exec('DELETE FROM exclusoes WHERE NOT EXISTS (SELECT 1 FROM orcamentos WHERE exclusao_id = exclusoes.id)

@@ -5,8 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/painel.php';   // aviso(), brl_painel()
 require_once __DIR__ . '/portal.php';
 
-const PORTAL_CSS_V = 3;
-const PORTAL_JS_V = 2;
+const PORTAL_CSS_V = 4;
+const PORTAL_JS_V = 3;
 
 function portal_icone(string $n): string {
     $d = [
@@ -20,6 +20,8 @@ function portal_icone(string $n): string {
         'sino' => '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
         'wa' => '<path d="M4 20l1.3-4A8 8 0 1 1 8 19z"/>',
         'avisos' => '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+        'baixar' => '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+        'enviar' => '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
     ][$n] ?? '';
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' . $d . '</svg>';
 }
@@ -28,7 +30,7 @@ function portal_icone(string $n): string {
 function portal_menu(): array {
     return [
         ['index.php', 'Início', 'inicio', [], true],
-        ['casos.php', 'Casos', 'casos', [], false],
+        ['casos.php', 'Casos', 'casos', [], true],
         ['pedir.php', 'Pedir escaneamento', 'pedir', [], false],
         ['financeiro.php', 'Financeiro', 'financeiro', ['responsavel', 'secretaria'], false],
         ['equipe.php', 'Clínica e equipe', 'clinica', ['responsavel'], true],
@@ -56,6 +58,8 @@ function portal_cabeca(string $titulo, string $classe): void {
 function portal_inicio(string $titulo, array $u): void {
     portal_cabeca($titulo, 'com-menu portal');
     $atual = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    if ($atual === 'caso.php') $atual = 'casos.php';
+    $novas = portal_novidades_novas($u);
     $nav = ''; $atalhos = [];
     foreach (portal_menu() as [$arq, $nome, $ico, $papeis, $pronto]) {
         if ($papeis && !in_array($u['papel'], $papeis, true)) continue;
@@ -88,7 +92,7 @@ function portal_inicio(string $titulo, array $u): void {
        . '<div class="app-shell"><header class="topbar"><div class="breadcrumb">'
        . '<label for="menu-aberto" class="icon-button mobile-menu" aria-label="Abrir menu">' . portal_icone('menu') . '</label>'
        . '<span>Portal</span><span class="sep">/</span><strong>' . h($titulo) . '</strong></div>'
-       . '<div class="topbar-right"><span class="hoje">' . $DIAS[(int)date('w')] . ', ' . date('d/m/Y') . '</span>'
+       . '<div class="topbar-right"><a class="sino" id="portal-sino" href="novidades.php" title="Novidades" aria-label="Novidades' . ($novas ? ' (' . $novas . ' novas)' : '') . '">' . portal_icone('sino') . ($novas ? '<b>' . ($novas > 9 ? '9+' : $novas) . '</b>' : '') . '</a><span class="hoje">' . $DIAS[(int)date('w')] . ', ' . date('d/m/Y') . '</span>'
        . '<span class="top-avatar" title="' . h($u['nome']) . '">' . h($ini) . '</span></div></header>'
        . '<main class="conteudo" id="main">';
     $GLOBALS['__portal_barra'] = '<nav class="atalhos" aria-label="Atalhos">' . $barra . '</nav>';

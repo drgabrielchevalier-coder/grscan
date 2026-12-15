@@ -3,6 +3,7 @@
    LGPD: do paciente guardamos só iniciais ou primeiro nome (paciente_ref). */
 declare(strict_types=1);
 require_once __DIR__ . '/clinicas.php';
+require_once __DIR__ . '/novidades.php';
 
 const ATD_STATUS = [
     'pre_agendado' => 'Pré-agendado', 'agendado' => 'Agendado', 'confirmado' => 'Confirmado', 'realizado' => 'Realizado',
@@ -104,6 +105,7 @@ function atendimento_validar(array $d): array {
 function atendimento_evento(int $id, ?int $adminId, ?string $de, string $para, string $nota = ''): void {
     db()->prepare('INSERT INTO atendimento_eventos (atendimento_id, admin_id, de_status, para_status, nota, criado_em) VALUES (?, ?, ?, ?, ?, ?)')
         ->execute([$id, $adminId, $de, $para, mb_substr($nota, 0, 500), agora()]);
+    portal_novidade_do_evento($id, $de, $para, $nota);
 }
 
 /* Cria um atendimento. Devolve [id|null, erros] */
