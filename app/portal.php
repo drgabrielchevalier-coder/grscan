@@ -562,23 +562,51 @@ function portal_extrato_csv(array $linhas): string {
 
 /* ---------- Pedir escaneamento (B4, etapa 4) ---------- */
 
-const PORTAL_SLOTS = ['08:00', '09:30', '11:00', '13:30', '15:00', '16:30'];
 const PORTAL_PERIODOS = ['manha' => ['Manhã (8h às 12h)', '09:00'], 'tarde' => ['Tarde (13h às 18h)', '14:00']];
 
-/* Horários livres na agenda da GR Scan nos próximos dias úteis (a partir de amanhã): [data => [hora, ...]].
-   Um horário fica ocupado se houver escaneamento (pedido, agendado ou confirmado) a menos de 90 minutos. */
-function portal_horarios_livres(int $diasUteis = 8, ?int $agora = null): array {
-    $agora ??= time();
-    $dias = []; $t = strtotime('tomorrow', $agora);
-    while (count($dias) < $diasUteis) { if ((int)date('N', $t) <= 5) $dias[] = date('Y-m-d', $t); $t = strtotime('+1 day', $t); }
-    $st = db()->prepare("SELECT data_hora FROM atendimentos WHERE excluido_em IS NULL AND status IN ('pre_agendado','agendado','confirmado') AND data_hora >= ? AND data_hora <= ?");
-    $st->execute([$dias[0] . ' 00:00:00', end($dias) . ' 23:59:59']);
+/* Horários livres lidos do Google Agenda (expediente menos compromissos, com o deslocamento de Xerém até a clínica),
+   como no agendamento do site. GRSCAN_PORTAL_HORARIOS (JSON) substitui o Google nos testes. null = agenda indisponível. */
+function portal_agenda_google(array $cli): ?array {
+    if (($fake = getenv('GRSCAN_PORTAL_HORARIOS')) !== false && $fake !== '') return json_decode($fake, true) ?: [];
+    $arq = __DIR__ . '/../agenda-google.php';
+    if (!is_file($arq)) return null;
+    require_once $arq;
+    if (!ag_ativa()) return null;
+    $end = trim((string)($cli['endereco'] ?? '') . (($cli['numero'] ?? '') !== '' ? ', ' . $cli['numero'] : ''));
+    $cid = trim((string)($cli['cidade'] ?? ''));
+    $chave = 'portal-horarios|' . mb_strtolower("$end|$cid");
+    if (($c = ag_cache_get($chave, 60)) !== null) return $c;
+    try {
+        $desl = ($end !== '' && $cid !== '') ? ag_deslocamento($end, $cid)['min'] : null;
+        $r = ag_horarios_livres($desl);
+        ag_cache_set($chave, $r);
+        return $r;
+    } catch (Throwable $e) {
+        error_log('GR Scan portal horários: ' . $e->getMessage());
+        return null;
+    }
+}
+
+/* Horários livres para a clínica: os do Google Agenda nos próximos $dias dias com vaga, tirando os que ficam a menos
+   de 90 minutos de um escaneamento já no sistema (pedido, agendado ou confirmado), que pode ainda não estar no Google.
+   Sem a agenda do Google: [] (a clínica escolhe dia e período). */
+function portal_horarios_livres(array $cli, int $dias = 8): array {
+    $g = portal_agenda_google($cli);
+    if (!$g) return [];
+    ksort($g);
+    $amanha = date('Y-m-d', strtotime('tomorrow'));
+    $st = db()->prepare("SELECT data_hora FROM atendimentos WHERE excluido_em IS NULL AND status IN ('pre_agendado','agendado','confirmado') AND data_hora >= ?");
+    $st->execute([$amanha . ' 00:00:00']);
     $ocupados = array_map('strtotime', $st->fetchAll(PDO::FETCH_COLUMN));
     $livres = [];
-    foreach ($dias as $d) foreach (PORTAL_SLOTS as $h) {
-        $s = strtotime("$d $h:00");
-        foreach ($ocupados as $o) if (abs($o - $s) < 90 * 60) continue 2;
-        $livres[$d][] = $h;
+    foreach ($g as $d => $horas) {
+        if ($d < $amanha || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) continue;
+        foreach ($horas as $h) {
+            $s = strtotime("$d $h:00");
+            foreach ($ocupados as $o) if (abs($o - $s) < 90 * 60) continue 2;
+            $livres[$d][] = $h;
+        }
+        if (count($livres) >= $dias) break;
     }
     return $livres;
 }
@@ -594,17 +622,18 @@ function portal_procedimentos(): array {
    Devolve [pedido limpo, erros]. */
 function portal_pedido_validar(array $d, int $clinicaId, ?int $dentistaFixo): array {
     $e = []; $p = [];
-    $livres = portal_horarios_livres();
     $quando = (string)($d['quando'] ?? '');
     if ($quando !== '') {
         [$dia, $hora] = array_pad(explode(' ', $quando, 2), 2, '');
+        $livres = portal_horarios_livres(clinica_por_id($clinicaId) ?? []);
         if (!in_array($hora, $livres[$dia] ?? [], true)) $e[] = 'Este horário não está mais livre. Escolha outro.';
         $p['data_hora'] = "$dia $hora:00"; $p['periodo'] = '';
     } else {
         $dia = (string)($d['dia'] ?? ''); $per = (string)($d['periodo'] ?? '');
         $min = date('Y-m-d', strtotime('tomorrow')); $max = date('Y-m-d', strtotime('+60 days'));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dia) || !strtotime($dia) || $dia < $min || $dia > $max) $e[] = 'Escolha um horário livre ou um dia (de amanhã até 60 dias).';
-        elseif ((int)date('N', strtotime($dia)) > 5) $e[] = 'Atendemos de segunda a sexta.';
+        elseif ((int)date('N', strtotime($dia)) === 7) $e[] = 'Não atendemos aos domingos.';
+        elseif ((int)date('N', strtotime($dia)) === 6 && ($d['periodo'] ?? '') === 'tarde') $e[] = 'Aos sábados atendemos só de manhã.';
         if (!isset(PORTAL_PERIODOS[$per])) $e[] = 'Escolha manhã ou tarde.';
         if (!$e) { $p['data_hora'] = $dia . ' ' . PORTAL_PERIODOS[$per][1] . ':00'; $p['periodo'] = $per; }
     }

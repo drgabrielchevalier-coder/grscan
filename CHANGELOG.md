@@ -1,5 +1,14 @@
 # Registro de alterações — GR Scan
 
+## 2.21 — 15/12/2026 — Portal: horários do pedido vêm do Google Agenda
+- **Pedir escaneamento:** os horários livres agora são os do **Google Agenda**, com o mesmo cálculo do agendamento do
+  site: expediente menos os compromissos, já contando o **deslocamento de Xerém até o endereço da clínica**
+  (antes era uma grade fixa que não batia com a agenda). Continuam fora os horários a menos de 90 minutos de um
+  escaneamento já no sistema (pedido, agendado ou confirmado).
+- Se a agenda do Google não responder, o portal não inventa horários: a clínica escolhe dia e período e a GR Scan
+  confirma o horário.
+- "Prefiro que a GR Scan sugira": sábado de manhã passa a ser aceito (como no expediente); domingo e sábado à tarde não.
+
 ## 2.20 — 15/12/2026 — Portal das clínicas: financeiro e pedido de escaneamento (etapas 3 e 4)
 - **Financeiro** no portal (Responsável e Secretaria; o papel Dentista não acessa):
   - **Em aberto:** cada cobrança com **Pagar** (página do Asaas: Pix, boleto ou cartão) e **Pix** (QR Code e
