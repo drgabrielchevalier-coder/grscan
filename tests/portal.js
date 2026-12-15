@@ -12,7 +12,7 @@ const SENHA = "senha-forte-do-teste-123";
 const SHOTS = process.env.GRSCAN_CAPTURAS || "";
 const FAKE = DADOS + "-asaas";
 const HG = {}; for (let i = 1, n = 0; n < 10; i++) { const d = new Date(Date.now() + i * 864e5); if (d.getDay() % 6) { HG[d.toISOString().slice(0, 10)] = ["08:00", "10:15", "14:05"]; n++; } }
-const ENV = { ...process.env, GRSCAN_PORTAL_HORARIOS: JSON.stringify(HG), GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1", GRSCAN_ASAAS_URL: "http://127.0.0.1:8203/v3", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+const ENV = { ...process.env, GRSCAN_PORTAL_HORARIOS: JSON.stringify(HG), GRSCAN_GOOGLE_FALSO: "1", GRSCAN_DADOS: DADOS, GRSCAN_SEM_EMAIL: "1", GRSCAN_SEM_LIMITE: "1", GRSCAN_ASAAS_URL: "http://127.0.0.1:8203/v3", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
 const results = [];
 const ok = (name, cond, info = "") => { results.push({ name, pass: !!cond }); console.log((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  -> " + String(info).slice(0, 300))); };
 
@@ -227,6 +227,9 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     ok("painel: botões Confirmar e Recusar pedido", (await p.locator("button", { hasText: "Confirmar pedido" }).count()) === 1 && (await p.locator("button", { hasText: "Recusar pedido" }).count()) === 1);
     await p.click("button:has-text('Confirmar pedido')");
     ok("painel: pedido confirmado vira agendado", (await p.textContent("h1")).includes("Agendado"));
+    ok("painel: confirmar cria os eventos no Google Agenda", (await p.locator(".aviso--ok", { hasText: "Google Agenda" }).count()) === 1 && (await p.locator("#google-agenda").count()) === 1);
+    const gEv = fs.readFileSync(path.join(DADOS, "google-agenda-teste.txt"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    ok("google: escaneamento + ida + volta", gEv.length === 3 && gEv[0].titulo.includes("Escaneamento") && gEv[0].descricao.includes("R.M."));
     await resp.goto(BASE + "/clinica/index.php");
     ok("pedir: clínica recebe a confirmação", (await resp.textContent("#inicio-novidades")).includes("confirmado: escaneamento em"));
 

@@ -1,5 +1,13 @@
 # Registro de alterações — GR Scan
 
+## 2.22 — 15/12/2026 — Painel: confirmar o pedido cria o evento no Google Agenda
+- Ao **Confirmar pedido** (pré-agendado → agendado), o painel cria no Google Agenda o **escaneamento** (com caso,
+  clínica, dentista, iniciais do paciente e link do painel) e o **deslocamento de ida e volta**, como o agendamento do
+  site. Assim o horário sai da página de reservas e do portal na hora.
+- **Remarcar** o atendimento refaz os eventos na data nova; **cancelar** apaga os eventos.
+- O painel avisa o resultado ("criados no Google Agenda" ou, se o Google falhar, para ajustar à mão) e a ficha mostra
+  "Google Agenda: na agenda".
+
 ## 2.21 — 15/12/2026 — Portal: horários do pedido vêm do Google Agenda
 - **Pedir escaneamento:** os horários livres agora são os do **Google Agenda**, com o mesmo cálculo do agendamento do
   site: expediente menos os compromissos, já contando o **deslocamento de Xerém até o endereço da clínica**
