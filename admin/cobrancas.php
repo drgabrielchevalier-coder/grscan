@@ -101,7 +101,7 @@ if ($id) {
     painel_inicio('Cobrança', $admin); ?>
 <p class="voltar"><a href="cobrancas.php">← Cobranças</a></p>
 <h1><?= h(brl_painel((int)$c['valor_centavos'])) ?> · <?= h($c['clinica_nome']) ?> <?= cob_status($c) ?></h1>
-<?= isset($MSG[$ok]) ? aviso($MSG[$ok] . (isset($_GET['wa']) ? ($_GET['wa'] === '1' ? ' Enviada também pelo WhatsApp.' : ' O WhatsApp não foi enviado: use o botão abaixo.') : ''), 'ok') : '' ?>
+<?= !$erro && isset($MSG[$ok]) ? aviso($MSG[$ok] . (isset($_GET['wa']) ? ($_GET['wa'] === '1' ? ' Enviada também pelo WhatsApp.' : ' O WhatsApp não foi enviado: use o botão abaixo.') : ''), 'ok') : '' ?>
 <?php foreach ($erro as $e) echo aviso($e); ?>
 <?php if (!empty($_GET['nf_erro'])) echo aviso('A nota não foi emitida: ' . mb_substr((string)$_GET['nf_erro'], 0, 300) . ' Corrija e use "Emitir nota fiscal".', 'alerta'); ?>
 <?php if ($reserva !== ''): ?><p class="aviso aviso--alerta"><a class="btn btn--line btn--sm" id="cob-wa-reserva" href="<?= h($reserva) ?>" target="_blank" rel="noopener">Enviar pelo meu WhatsApp</a> (abre a conversa com a mensagem pronta)</p><?php endif; ?>
