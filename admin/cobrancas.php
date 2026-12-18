@@ -15,9 +15,20 @@ function cob_status(array $c): string {
     return '<span class="status ' . cob_status_classe($c['status']) . '">' . h(ASAAS_STATUS[$c['status']] ?? $c['status']) . '</span>';
 }
 function cob_nf(array $c): string {
+    if (nf_pdf_caminho($c)) return '<a href="cobrancas.php?nf_pdf=' . (int)$c['id'] . '">NF' . ($c['nf_numero'] !== '' ? ' nº ' . h($c['nf_numero']) : '') . ' (PDF)</a>';
     if ($c['nf_status'] === '') return '';
     $t = ASAAS_NF_STATUS[$c['nf_status']] ?? $c['nf_status'];
     return $c['nf_pdf'] !== '' ? '<a href="' . h($c['nf_pdf']) . '" target="_blank" rel="noopener">NF ' . h($c['nf_numero'] ?: $t) . '</a>' : h('NF: ' . $t);
+}
+
+if (isset($_GET['nf_pdf'])) {
+    $cp = cobranca_por_id((int)$_GET['nf_pdf']);
+    $arq = $cp ? nf_pdf_caminho($cp) : null;
+    if (!$arq) { http_response_code(404); exit('Nota não encontrada.'); }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: attachment; filename="' . nf_pdf_nome($cp) . '"');
+    header('Content-Length: ' . filesize($arq));
+    readfile($arq); exit;
 }
 
 $erro = []; $ok = (string)($_GET['ok'] ?? ''); $reserva = '';
@@ -43,6 +54,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$env, $av, $reserva] = cobranca_whatsapp($cid, $acao === 'whatsapp_nf' ? 'nf' : 'cobranca', $aid);
         if ($env) $vai('whatsapp', $cid);
         $erro[] = $av ?: 'A mensagem ficou na fila do WhatsApp.'; $id = $cid;
+    } elseif ($acao === 'nf_pdf' || $acao === 'nf_pdf_reenviar') {
+        $f = $_FILES['nf_arquivo'] ?? null;
+        $e = null;
+        if ($acao === 'nf_pdf') {
+            if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) $e = 'Escolha o PDF da nota.';
+            elseif ($f['error'] !== UPLOAD_ERR_OK) $e = in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? 'O PDF passa de 5 MB.' : 'Falha ao receber o arquivo.';
+            else $e = nf_pdf_guardar($cid, $f['tmp_name'], (string)($_POST['nf_numero'] ?? ''));
+        }
+        if ($e) { $erro[] = $e; $id = $cid; }
+        else {
+            [$env, $av] = nf_pdf_enviar($cid, (string)($_POST['para'] ?? ''), $aid);
+            if ($env) $vai('nf_pdf_enviada', $cid);
+            $erro[] = ($acao === 'nf_pdf' ? 'PDF guardado, mas não enviado: ' : '') . $av; $id = $cid;
+        }
     } elseif ($acao === 'atualizar') {
         if ($e = cobranca_atualizar($cid)) { $erro[] = $e; $id = $cid; } else { asaas_depois_de_pago($cid, ''); $vai('atualizada', $cid); }
     } elseif ($acao === 'cancelar') {
@@ -64,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $MSG = ['criada' => 'Cobrança criada no Asaas.', 'repetida' => 'Esta cobrança acabou de ser criada (clique repetido): nada foi gerado nem enviado de novo.', 'whatsapp' => 'Enviada pelo WhatsApp.', 'atualizada' => 'Situação atualizada pelo Asaas.', 'cancelada' => 'Cobrança cancelada.',
-    'recebida' => 'Recebimento por fora registrado.', 'recebido' => 'Recebimento registrado (fora do Asaas).', 'recebido_nf' => 'Recebimento registrado e nota fiscal pedida ao Asaas.', 'nf' => 'Nota fiscal pedida ao Asaas.', 'assinatura' => 'Assinatura criada no Asaas. A primeira mensalidade já está na lista.',
+    'recebida' => 'Recebimento por fora registrado.', 'recebido' => 'Recebimento registrado (fora do Asaas).', 'recebido_nf' => 'Recebimento registrado e nota fiscal pedida ao Asaas.', 'nf' => 'Nota fiscal pedida ao Asaas.', 'nf_pdf_enviada' => 'Nota fiscal (PDF) enviada pelo WhatsApp.', 'assinatura' => 'Assinatura criada no Asaas. A primeira mensalidade já está na lista.',
     'assinatura_valor' => 'Valor da assinatura alterado (vale também para a mensalidade em aberto).', 'assinatura_cancelada' => 'Assinatura cancelada no Asaas.'];
 $clinicas = clinicas_listar('', true);
 
@@ -76,7 +101,7 @@ if ($id) {
     painel_inicio('Cobrança', $admin); ?>
 <p class="voltar"><a href="cobrancas.php">← Cobranças</a></p>
 <h1><?= h(brl_painel((int)$c['valor_centavos'])) ?> · <?= h($c['clinica_nome']) ?> <?= cob_status($c) ?></h1>
-<?= isset($MSG[$ok]) ? aviso($MSG[$ok] . (isset($_GET['wa']) ? ($_GET['wa'] === '1' ? ' Enviada também pelo WhatsApp.' : ' O WhatsApp não foi enviado: use o botão abaixo.') : ''), 'ok') : '' ?>
+<?= !$erro && isset($MSG[$ok]) ? aviso($MSG[$ok] . (isset($_GET['wa']) ? ($_GET['wa'] === '1' ? ' Enviada também pelo WhatsApp.' : ' O WhatsApp não foi enviado: use o botão abaixo.') : ''), 'ok') : '' ?>
 <?php foreach ($erro as $e) echo aviso($e); ?>
 <?php if (!empty($_GET['nf_erro'])) echo aviso('A nota não foi emitida: ' . mb_substr((string)$_GET['nf_erro'], 0, 300) . ' Corrija e use "Emitir nota fiscal".', 'alerta'); ?>
 <?php if ($reserva !== ''): ?><p class="aviso aviso--alerta"><a class="btn btn--line btn--sm" id="cob-wa-reserva" href="<?= h($reserva) ?>" target="_blank" rel="noopener">Enviar pelo meu WhatsApp</a> (abre a conversa com a mensagem pronta)</p><?php endif; ?>
@@ -109,6 +134,25 @@ if ($id) {
     <form method="post" class="confirmar" data-pergunta="Cancelar esta cobrança no Asaas? O link de pagamento deixa de funcionar."><?= csrf_campo() ?><input type="hidden" name="acao" value="cancelar"><input type="hidden" name="cobranca" value="<?= $id ?>"><button class="btn btn--perigo" id="cob-cancelar">Cancelar cobrança</button></form>
   </details>
   <?php endif; ?>
+</section>
+<?php $nfDest = cobranca_destinos_nf($c); $nfTem = nf_pdf_caminho($c) !== null; $nfPara = isset($nfDest['dentista']) ? 'dentista' : 'clinica'; ?>
+<section class="cartao" id="nf-pdf">
+  <h2>Nota fiscal (PDF)</h2>
+  <p class="dica">Para nota emitida fora do painel (Portal Nacional ou tela do Asaas): suba o PDF e envie. Ele fica guardado e a clínica baixa pelo portal.</p>
+  <?php if ($nfTem): ?><p id="nf-guardada"><a class="btn btn--line btn--sm" id="nf-baixar" href="cobrancas.php?nf_pdf=<?= $id ?>">Baixar <?= h(nf_pdf_nome($c)) ?></a>
+    <?= $c['nf_enviada_em'] !== '' ? ' <span class="dica">enviada pelo WhatsApp em ' . h(date('d/m/Y H:i', strtotime($c['nf_enviada_em']))) . '</span>' : ' <span class="dica">ainda não enviada</span>' ?></p><?php endif; ?>
+  <?php if (!$nfDest): ?><p class="aviso aviso--alerta">Nem o dentista do caso nem a clínica têm WhatsApp cadastrado: o PDF fica guardado, mas não dá para enviar.</p><?php endif; ?>
+  <form method="post" enctype="multipart/form-data" class="form" id="nf-pdf-form"><?= csrf_campo() ?><input type="hidden" name="cobranca" value="<?= $id ?>">
+    <input type="hidden" name="MAX_FILE_SIZE" value="<?= NF_PDF_MAX ?>">
+    <label>PDF da nota (DANFSe)<input type="file" name="nf_arquivo" id="nf-arquivo" accept="application/pdf,.pdf"></label>
+    <label>Nº da nota (opcional)<input name="nf_numero" id="nf-numero" maxlength="30" inputmode="numeric" value="<?= h($c['nf_numero']) ?>"></label>
+    <?php if ($nfDest): ?><fieldset class="largo nf-para"><legend>Enviar para</legend>
+      <?php foreach (['dentista' => 'Dentista do caso', 'clinica' => 'Clínica'] as $k => $rot) if (isset($nfDest[$k])): ?>
+        <label class="check"><input type="radio" name="para" value="<?= $k ?>" id="nf-para-<?= $k ?>"<?= $nfPara === $k ? ' checked' : '' ?>> <?= h($rot) ?>: <?= h($nfDest[$k][2]) ?> · <?= h(telefone_formatado($nfDest[$k][0])) ?></label>
+      <?php endif; ?></fieldset><?php endif; ?>
+    <div class="largo acoes"><button class="btn btn--gold" name="acao" value="nf_pdf" id="nf-enviar"><?= $nfTem ? 'Trocar o PDF e enviar' : 'Enviar nota no WhatsApp' ?></button>
+      <?php if ($nfTem && $nfDest): ?><button class="btn btn--line" name="acao" value="nf_pdf_reenviar" id="nf-reenviar" formnovalidate>Reenviar a nota guardada</button><?php endif; ?></div>
+  </form>
 </section>
 <section class="cartao">
   <h2>Pix</h2>

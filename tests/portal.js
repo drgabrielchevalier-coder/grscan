@@ -184,17 +184,25 @@ const ultima = () => mensagens().slice(-1)[0] || {};
       [$id, $e] = cobranca_criar(['clinica_id' => ${ids.a}, 'valor' => '780,00', 'vencimento' => date('Y-m-d', strtotime('+5 days')), 'forma' => 'UNDEFINED', 'descricao' => 'Escaneamento SB-0150'], 1);
       db()->prepare("INSERT INTO cobrancas (clinica_id, descricao, valor_centavos, forma, vencimento, status, pago_em, nf_status, nf_numero, nf_pdf, criado_em, atualizado_em) VALUES (?, 'Escaneamento SB-0131', 51000, 'PIX', ?, 'RECEIVED', ?, 'AUTHORIZED', '777', 'https://nf.test/777.pdf', ?, ?)")
         ->execute([${ids.a}, date('Y-m-d'), date('Y-m-d'), agora(), agora()]);
-      echo json_encode(['aberta' => $id, 'erro' => $e]);`));
+      db()->prepare("INSERT INTO cobrancas (clinica_id, descricao, valor_centavos, forma, vencimento, status, pago_em, criado_em, atualizado_em) VALUES (?, 'Escaneamento SB-0128', 15000, 'PIX', ?, 'RECEIVED', ?, ?, ?)")
+        ->execute([${ids.a}, date('Y-m-d'), date('Y-m-d'), agora(), agora()]);
+      $pdfId = (int)db()->lastInsertId();
+      $t = tempnam(sys_get_temp_dir(), 'nf'); file_put_contents($t, '%PDF-1.4 nota de teste %%EOF');
+      $ePdf = nf_pdf_guardar($pdfId, $t, '6');
+      echo json_encode(['aberta' => $id, 'erro' => $e, 'pdf' => $pdfId, 'erroPdf' => $ePdf]);`));
     ok("financeiro: cobrança criada no Asaas falso", fin.aberta > 0, JSON.stringify(fin.erro));
     await resp.click('.sidebar a[href="financeiro.php"]');
     ok("financeiro: em aberto com Pagar (Asaas)", (await resp.textContent("#tabela-abertas")).includes("R$ 780,00") && /asaas\.com/.test(await resp.getAttribute("#tabela-abertas a.btn--gold", "href")));
-    ok("financeiro: cartões do mês", (await resp.textContent("#fin-aberto")).includes("R$ 780,00") && (await resp.textContent("#fin-pago")).includes("R$ 510,00"));
+    ok("financeiro: cartões do mês", (await resp.textContent("#fin-aberto")).includes("R$ 780,00") && (await resp.textContent("#fin-pago")).includes("R$ 660,00"));
     ok("financeiro: extrato com a nota fiscal para baixar", (await resp.getAttribute("#tabela-extrato a[href*='nf.test']", "href")) === "https://nf.test/777.pdf");
     ok("financeiro: faixa dos dados da nota fiscal", (await resp.textContent("#faixa-nf")).includes("falta"));
     await resp.click("#tabela-abertas >> text=Pix");
     ok("financeiro: Pix copia e cola e QR Code", (await resp.inputValue("#pix-codigo")).startsWith("00020126") && (await resp.locator("#pix img").count()) === 1);
     await foto(resp, "portal-financeiro");
     const csv = await resp.request.get(BASE + "/clinica/financeiro.php?csv=1");
+    ok("financeiro: nota em PDF guardada pelo painel para baixar", (await resp.getAttribute("#tabela-extrato a[href^='nota.php']", "href")) === "nota.php?id=" + fin.pdf, JSON.stringify(fin.erroPdf));
+    const notaPdf = await resp.request.get(BASE + "/clinica/nota.php?id=" + fin.pdf);
+    ok("financeiro: baixar a nota devolve o PDF", notaPdf.status() === 200 && notaPdf.headers()["content-type"] === "application/pdf" && (await notaPdf.text()).startsWith("%PDF"));
     ok("financeiro: CSV do extrato", csv.status() === 200 && /text\/csv/.test(csv.headers()["content-type"]) && (await csv.text()).includes("Caso;Descrição"));
 
     // ---------- Pedir escaneamento (etapa 4) ----------
@@ -265,6 +273,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     await dent.goto(BASE + "/clinica/pedir.php");
     ok("celular: pedir sem rolagem lateral", (await dent.locator("#slots a").count()) > 0 && await dent.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await foto(dent, "portal-pedir-celular");
+    ok("dentista: nota fiscal dá 404", (await dent.request.get(BASE + "/clinica/nota.php?id=" + fin.pdf)).status() === 404);
     ok("dentista: Financeiro dá 404", (await dent.request.get(BASE + "/clinica/financeiro.php")).status() === 404);
     const r3 = await dent.request.get(BASE + "/clinica/equipe.php", { maxRedirects: 0 });
     ok("dentista: Equipe dá 404", r3.status() === 404);
@@ -283,6 +292,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     await outra.waitForURL(/clinica\/index\.php/);
     const rec = await outra.textContent("#recentes");
     ok("isolamento: clínica B vê só os casos dela", rec.includes("OR-0007") && !rec.includes("SB-0142"));
+    ok("isolamento: clínica B não baixa a nota da A", (await outra.request.get(BASE + "/clinica/nota.php?id=" + fin.pdf)).status() === 404);
     ok("isolamento: clínica B não abre o Pix da A", (await outra.request.get(BASE + "/clinica/financeiro.php?pix=" + fin.aberta)).status() === 404);
     ok("isolamento: clínica B não abre caso nem arquivo da A", (await outra.request.get(BASE + "/clinica/caso.php?id=" + ids.c139)).status() === 404 && (await outra.request.get(BASE + "/clinica/baixar.php?id=" + ids.arq)).status() === 404);
     await outra.goto(BASE + "/clinica/equipe.php?editar=1");

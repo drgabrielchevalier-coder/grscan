@@ -1,5 +1,16 @@
 # Registro de alterações — GR Scan
 
+## 2.24 — 18/12/2026 — Nota fiscal em PDF enviada pelo WhatsApp a partir da cobrança
+- Ficha da cobrança, cartão **Nota fiscal (PDF)**: para a nota emitida fora do painel (Portal Nacional ou tela do
+  Asaas), suba o PDF (DANFSe), informe o nº (opcional), escolha **Dentista do caso** ou **Clínica** e clique em
+  **Enviar nota no WhatsApp**. O PDF vai como documento, com a mensagem do modelo "Nota fiscal emitida".
+- O PDF fica guardado fora do site público: **Baixar**, **Reenviar** e **trocar o PDF** na ficha; a lista mostra
+  "NF nº X (PDF)". Só aceita PDF de verdade, até 5 MB.
+- Se o WhatsApp estiver desconectado, o PDF fica guardado e o painel avisa para reenviar depois.
+- Portal da clínica: no Financeiro, **Baixar** a nota (Responsável e Secretaria; só a própria clínica) e a novidade
+  "Nota fiscal nº X disponível".
+- "Enviar a nota no WhatsApp" das notas do Asaas passa a mandar o PDF guardado, quando houver.
+
 ## 2.23 — 15/12/2026 — Nota fiscal: rotina não repete nota recusada
 - A rotina automática (a cada 30 min) **não tenta mais emitir de novo** uma nota recusada pelo Asaas ou pela
   prefeitura: cada tentativa criava outra nota com erro no Asaas. Ela só refaz as notas que nunca saíram (por

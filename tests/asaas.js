@@ -154,6 +154,16 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     ok("recebido por fora: registrado e nota emitida", (await p.textContent("#cob-nf")).includes("000123") && (await p.textContent("main")).includes("Recebido fora do Asaas"), await p.textContent("main"));
     ok("recebido por fora: nada cobrado no Asaas, nota em nome do cliente", Object.keys(estado().payments).length === nPay && Object.values(estado().invoices).some((i) => i.customer && i.value === 250));
     await foto("asaas-recebido");
+    // Nota fiscal em PDF (emitida fora do painel): subir, guardar e baixar (WhatsApp não conectado neste teste)
+    const pdfTeste = path.join(TMP, "danfse-teste.pdf"); fs.writeFileSync(pdfTeste, "%PDF-1.4\nDANFSe de teste\n%%EOF");
+    ok("nota PDF: cartão na ficha da cobrança", await p.isVisible("#nf-pdf-form"));
+    await p.setInputFiles("#nf-arquivo", pdfTeste); await p.fill("#nf-numero", "6");
+    await p.click("#nf-enviar"); await p.waitForLoadState();
+    ok("nota PDF: guardada e avisa que o WhatsApp não está conectado", (await p.textContent(".aviso--erro")).includes("PDF guardado") && await p.isVisible("#nf-baixar"));
+    ok("nota PDF: ficha mostra NF nº 6 (PDF)", (await p.textContent("#cob-nf")).includes("NF nº 6 (PDF)"));
+    const baixa = await p.request.get(await p.locator("#nf-baixar").evaluate((a) => a.href));
+    ok("nota PDF: baixar devolve o PDF", baixa.status() === 200 && baixa.headers()["content-type"] === "application/pdf" && (await baixa.text()).startsWith("%PDF"));
+    await foto("asaas-nota-pdf");
     await p.goto(BASE + "/admin/cobrancas.php");
 
     // Assinatura mensal

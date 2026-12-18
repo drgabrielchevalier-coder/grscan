@@ -539,6 +539,7 @@ function portal_cobranca_nome(array $c): string {
 
 /* Situação da nota fiscal para a clínica: [texto, link|null] */
 function portal_nf(array $c): array {
+    if (function_exists('nf_pdf_caminho') && nf_pdf_caminho($c)) return ['NF' . ($c['nf_numero'] !== '' ? ' nº ' . $c['nf_numero'] : ''), 'nota.php?id=' . (int)$c['id']];
     if (!in_array($c['status'], ASAAS_PAGOS, true)) return ['—', null];
     if ($c['nf_status'] === 'AUTHORIZED') return ['NF' . ($c['nf_numero'] !== '' ? ' nº ' . $c['nf_numero'] : ''), $c['nf_pdf'] !== '' ? $c['nf_pdf'] : null];
     if (in_array($c['nf_status'], ['SCHEDULED', 'SYNCHRONIZED'], true)) return ['NF em emissão', null];

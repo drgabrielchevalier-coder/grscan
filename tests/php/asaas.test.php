@@ -158,6 +158,32 @@ $nfNunca = $cobNf('', 'Complete o cadastro da clínica para emitir a nota: falta
 $nInv = count($estado()['invoices']);
 asaas_rotina(true);
 afirmar(cobranca_por_id($nfNunca)['nf_id'] !== '' && cobranca_por_id($nfRecusada)['nf_id'] === '' && count($estado()['invoices']) === $nInv + 1, 'rotina: refaz só a nota que nunca saiu, não a recusada');
+// Nota fiscal em PDF (emitida fora do painel) enviada pelo WhatsApp
+db()->prepare("INSERT INTO cobrancas (clinica_id, atendimento_id, descricao, valor_centavos, forma, vencimento, status, pago_em, criado_em, atualizado_em) VALUES (?, ?, 'Escaneamento PDF', 15000, 'PIX', ?, 'RECEIVED', ?, ?, ?)")
+    ->execute([$cid, $a2, date('Y-m-d'), date('Y-m-d'), agora(), agora()]);
+$cobPdf = (int)db()->lastInsertId();
+$falsoTxt = tempnam(sys_get_temp_dir(), 'nf'); file_put_contents($falsoTxt, 'isto não é pdf');
+afirmar(str_contains((string)nf_pdf_guardar($cobPdf, $falsoTxt), 'não é um PDF') && cobranca_por_id($cobPdf)['nf_arquivo'] === '', 'nota PDF: arquivo que não é PDF é recusado');
+$pdf1 = tempnam(sys_get_temp_dir(), 'nf'); file_put_contents($pdf1, "%PDF-1.4\nnota um\n%%EOF");
+afirmar(nf_pdf_guardar($cobPdf, $pdf1, '6') === null && nf_pdf_caminho(cobranca_por_id($cobPdf)) !== null && cobranca_por_id($cobPdf)['nf_numero'] === '6', 'nota PDF: guardada com o número');
+$primeiro = nf_pdf_caminho(cobranca_por_id($cobPdf));
+afirmar(!str_starts_with($primeiro, raiz_site()), 'nota PDF: fica fora do site público');
+$pdf2 = tempnam(sys_get_temp_dir(), 'nf'); file_put_contents($pdf2, "%PDF-1.7\nnota dois\n%%EOF");
+nf_pdf_guardar($cobPdf, $pdf2);
+afirmar(!is_file($primeiro) && str_contains((string)file_get_contents(nf_pdf_caminho(cobranca_por_id($cobPdf))), 'nota dois') && cobranca_por_id($cobPdf)['nf_numero'] === '6', 'nota PDF: trocar apaga o anterior e mantém o número');
+$dests = cobranca_destinos_nf(cobranca_por_id($cobPdf));
+afirmar(($dests['dentista'][0] ?? '') === '5521977772222' && ($dests['clinica'][0] ?? '') === '552133334444', 'nota PDF: destinos dentista do caso e clínica', $dests);
+$antesPdf = count($envios());
+[$okPdf, $avPdf] = nf_pdf_enviar($cobPdf, 'dentista', 1);
+$evPdf = array_slice($envios(), $antesPdf);
+afirmar($okPdf && count($evPdf) === 1 && $evPdf[0]['mediatype'] === 'document' && $evPdf[0]['number'] === '5521977772222' && $evPdf[0]['fileName'] === 'nota-fiscal-6-gr-scan.pdf'
+    && str_contains($evPdf[0]['caption'], 'nº 6') && str_contains($evPdf[0]['caption'], 'R$ 150,00') && cobranca_por_id($cobPdf)['nf_enviada_em'] !== '', 'nota PDF: vai como documento para o dentista, com a mensagem da nota', [$avPdf, $evPdf]);
+sleep(1);
+[$okCli] = nf_pdf_enviar($cobPdf, 'clinica', 1);
+$evCli = array_slice($envios(), $antesPdf + 1);
+afirmar($okCli && ($evCli[0]['number'] ?? '') === '552133334444', 'nota PDF: ou para a clínica');
+$stN = db()->prepare("SELECT texto FROM portal_novidades WHERE clinica_id = ? ORDER BY id DESC"); $stN->execute([$cid]);
+afirmar(str_contains(implode(' | ', $stN->fetchAll(PDO::FETCH_COLUMN)), 'Nota fiscal nº 6 disponível'), 'nota PDF: a clínica é avisada no portal');
 $r = cobrancas_resumo();
 afirmar($r['recebido_mes'] >= 38500 + 20000 + 9000 && $r['a_receber'] >= 10000, 'resumo: a receber e recebido no mês', $r);
 afirmar(!str_contains($chamadas(), '$aact'), 'segurança: a chave nunca vai no corpo das chamadas');
