@@ -6,6 +6,9 @@
    ============================================================ */
 declare(strict_types=1);
 date_default_timezone_set('America/Sao_Paulo');
+/* Produção: erro nunca aparece na tela (pode revelar caminhos e SQL); vai só para o log do servidor.
+   Vale junto com o .user.ini da raiz, caso a hospedagem ignore aquele arquivo. */
+if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'cli-server') { ini_set('display_errors', '0'); ini_set('log_errors', '1'); }
 
 /* Login master: dono do painel (administradores, preços e configurações). E-mail não é segredo. */
 const GRSCAN_MASTER_EMAIL = 'grscan@implantstore.com.br';

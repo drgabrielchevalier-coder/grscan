@@ -14,7 +14,9 @@ if ($pre && !$pre['ativo']) { $pre = null; $_SESSION = []; $etapa = ''; }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verificar();
-    if (isset($_POST['senha'])) {
+    if (login_bloqueado()) {
+        $erro = LOGIN_BLOQUEIO_MSG;
+    } elseif (isset($_POST['senha'])) {
         $email = trim((string)($_POST['email'] ?? ''));
         $st = db()->prepare('SELECT * FROM admins WHERE email = ?');
         $st->execute([$email]);
@@ -30,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: entrar.php', true, 303);
             exit;
         }
-        login_falhou();
+        login_falhou('painel', $email);
         $erro = $GENERICO;
     } elseif (isset($_POST['codigo']) && $pre && in_array($etapa, ['totp', 'totp_config'], true)) {
         if (($passo = totp_passo((string)$pre['totp_segredo'], (string)$_POST['codigo'])) !== null && $passo > (int)$pre['totp_ultimo']) {
@@ -43,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: index.php', true, 303);
             exit;
         } else {
-            login_falhou();
+            login_falhou('painel-codigo', (string)$pre['email']);
             $erro = $etapa === 'totp_config' ? 'Código inválido. Confira o horário do celular e digite o código atual.' : $GENERICO;
         }
     }

@@ -9,7 +9,9 @@ $erro = null; $aviso = null; $login = ''; $etapaCodigo = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     portal_csrf_verificar();
     $login = trim((string)($_POST['login'] ?? ''));
-    if ($modo === 'senha') {
+    if (login_bloqueado()) {
+        $erro = LOGIN_BLOQUEIO_MSG;
+    } elseif ($modo === 'senha') {
         $u = portal_entrar_senha($login, (string)($_POST['senha'] ?? ''));
         if ($u) { portal_login_concluir($u, 'senha'); header('Location: index.php', true, 303); exit; }
         $erro = 'E-mail ou senha não conferem.';
@@ -20,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $etapaCodigo = true;
     } else {
         if ($login === '') $erro = 'Informe seu e-mail ou celular.';
+        elseif (!pedido_envio_permitido('portal_codigo_pedido')) $erro = 'Muitos pedidos de código a partir desta conexão. Aguarde uma hora e tente de novo.';
         else {
             $canal = portal_codigo_pedir($login);
             $aviso = "Se este acesso existir, o código chegou por $canal. Ele vale " . PORTAL_CODIGO_MIN . ' minutos.';

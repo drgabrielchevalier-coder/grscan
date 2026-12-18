@@ -94,6 +94,21 @@ function upload_parte(string $uid, $indice, string $dados): array {
 }
 
 /* Fecha o envio: confere o tamanho, calcula o sha256 e guarda em arquivos/<atendimento>/. Devolve [id do arquivo, erro] */
+/* Confere o conteúdo real do arquivo (não só a extensão). zip/pdf/jpg/png têm assinatura fixa no começo;
+   stl/ply/obj não têm assinatura obrigatória, então só recusamos o que é claramente programa ou página. */
+function arquivo_conteudo_valido(string $caminho, string $ext): bool {
+    $h = (string)@file_get_contents($caminho, false, null, 0, 1024);
+    if ($h === '') return false;
+    $ext = strtolower($ext);
+    $fixas = ['zip' => ["PK\x03\x04", "PK\x05\x06"], 'pdf' => ['%PDF-'], 'jpg' => ["\xFF\xD8\xFF"], 'jpeg' => ["\xFF\xD8\xFF"], 'png' => ["\x89PNG\r\n\x1A\n"]];
+    if (isset($fixas[$ext])) {
+        foreach ($fixas[$ext] as $a) if (str_starts_with($h, $a)) return true;
+        return false;
+    }
+    if (str_starts_with($h, 'MZ') || str_starts_with($h, "\x7FELF") || str_starts_with($h, '#!') || str_starts_with($h, "\xCA\xFE\xBA\xBE")) return false;
+    return !preg_match('/<\?php|<script|<html|<!doctype html/i', $h);
+}
+
 function upload_concluir(string $uid, int $adminId): array {
     $m = upload_meta($uid);
     if (!$m) return [null, 'Envio não encontrado. Comece de novo.'];
@@ -101,6 +116,10 @@ function upload_concluir(string $uid, int $adminId): array {
     clearstatcache();
     if ($m['recebido'] !== $m['tamanho'] || filesize("$p.part") !== $m['tamanho']) {
         return [null, 'O arquivo chegou incompleto. Envie de novo.'];
+    }
+    if (!arquivo_conteudo_valido("$p.part", arquivo_extensao($m['nome']))) {
+        upload_cancelar($uid);
+        return [null, 'O conteúdo do arquivo não corresponde ao tipo (' . arquivo_extensao($m['nome']) . '). Confira se é o arquivo certo.'];
     }
     $atd = (int)$m['atendimento_id'];
     $pasta = pasta_arquivos() . '/' . $atd;

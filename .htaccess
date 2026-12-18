@@ -14,6 +14,15 @@
   Require all denied
 </FilesMatch>
 
+# Arquivos e pastas ocultos (.git, .claude, .agents, .hostinger, .mcp.json, .user.ini, .gitignore…) nunca são servidos.
+# A pasta .well-known (validação do certificado SSL) continua liberada.
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+<IfModule mod_alias.c>
+  RedirectMatch 404 "/\.(?!well-known/)[^/]+(/|$)"
+</IfModule>
+
 # Tipos de arquivo dos modelos 3D e do mapa
 AddType model/gltf-binary .glb
 AddType application/geo+json .geojson
@@ -23,9 +32,14 @@ AddType application/wasm .wasm
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
-  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-Frame-Options "DENY"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  # CSP básica do site público: ninguém embute o site em frame, sem plugins, formulários só para o próprio site.
+  # O painel e o portal mandam uma CSP completa e mais rígida pelo PHP (cabecalhos_painel).
+  Header always set Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests"
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
 </IfModule>
 
 # Cache do navegador (CSS e JS são versionados com ?v= no index.html)

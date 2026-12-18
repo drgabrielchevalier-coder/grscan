@@ -25,10 +25,13 @@ $pedidos = (int)$q("SELECT COUNT(*) FROM atendimentos WHERE status = 'pre_agenda
 $proximos = agenda_listar($hoje, date('Y-m-d', strtotime('+1 day')));
 $ultimos = db()->query('SELECT id, numero, criado_em, dados_json, total_centavos, subtotal_centavos, pendente, status FROM orcamentos WHERE excluido_em IS NULL ORDER BY id DESC LIMIT 5')->fetchAll();
 
+$falhas = login_falhas_recentes();
+$falhasTotal = array_sum(array_map(fn($f) => (int)$f['n'], $falhas));
 painel_inicio('Início', $admin);
 ?>
 <h1>Painel GR Scan</h1>
 <?php if ($pedidos): ?><p class="aviso aviso--marca" id="aviso-pedidos"><a href="atendimentos.php?status=pre_agendado&amp;de=<?= h(date('Y-m-d', strtotime('-1 year'))) ?>&amp;ate=<?= h(date('Y-m-d', strtotime('+1 year'))) ?>"><?= $pedidos === 1 ? '1 pedido de escaneamento aguarda confirmação' : $pedidos . ' pedidos de escaneamento aguardam confirmação' ?> →</a></p><?php endif; ?>
+<?php if ($falhasTotal >= 5): ?><p class="aviso" id="aviso-falhas-login"><?= $falhasTotal ?> tentativas de entrada com erro nas últimas 24 h (painel e portal)<?php if (count($falhas) === 1): ?>, todas do IP <?= h((string)$falhas[0]['ip']) ?><?php else: ?>, de <?= count($falhas) ?> IPs; o que mais errou foi <?= h((string)$falhas[0]['ip']) ?> (<?= (int)$falhas[0]['n'] ?>)<?php endif; ?>. Depois de <?= LOGIN_FALHAS_MAX ?> erros em <?= LOGIN_BLOQUEIO_MIN ?> minutos o IP fica bloqueado por <?= LOGIN_BLOQUEIO_MIN ?> minutos.</p><?php endif; ?>
 <div class="kpis">
   <div class="kpi"><span>Orçamentos aguardando resposta</span><b><?= $novos ?></b></div>
   <div class="kpi"><span>Orçamentos no mês</span><b><?= $noMes ?></b></div>

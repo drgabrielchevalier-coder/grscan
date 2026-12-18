@@ -365,6 +365,7 @@ function wa_enviar_arquivo(string $numero, string $caminho, string $nome, string
     if (!wa_conectado()) return [null, 'WhatsApp desconectado: reconecte para enviar arquivos.'];
     $nome = arquivo_nome_limpo($nome) ?: 'arquivo';
     $ext = arquivo_extensao($nome);
+    if (!arquivo_conteudo_valido($caminho, $ext)) return [null, 'O conteúdo do arquivo não corresponde ao tipo (' . ($ext ?: 'sem extensão') . ').'];
     $mimes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'zip' => 'application/zip', 'stl' => 'model/stl', 'ply' => 'application/octet-stream', 'obj' => 'application/octet-stream'];
     $mime = $mimes[$ext] ?? 'application/octet-stream';
     $tipo = str_starts_with($mime, 'image/') ? 'imagem' : 'documento';

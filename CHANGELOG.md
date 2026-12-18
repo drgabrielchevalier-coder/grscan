@@ -1,5 +1,21 @@
 # Registro de alterações — GR Scan
 
+## 2.25 — 18/12/2026 — Auditoria de segurança
+- **Tentativas de entrada:**
+  - erros de senha ou código (painel e portal) ficam no histórico, com o IP e o login mascarado;
+  - depois de 10 erros do mesmo IP em 15 minutos, esse IP fica bloqueado por 15 minutos (a conta não é travada);
+  - o início do painel avisa quando há 5 ou mais erros nas últimas 24 h;
+  - pedidos de nova senha e de código: no máximo 5 por hora por IP.
+- **Links de nova senha** (painel e portal) valem 15 minutos (antes 30), continuam de uso único.
+- **Diagnóstico da agenda** saiu da página pública `disponibilidade.php?diagnostico=1`, que mostrava a conta de serviço e a contagem de compromissos para qualquer visitante. Agora fica em Sistema → Diagnóstico da agenda, só para o master. A consulta pública de horários tem limite de 30 por IP a cada 10 minutos.
+- **Arquivos enviados:** o servidor confere o conteúdo real e não só a extensão. Vale para os escaneamentos e para os anexos do WhatsApp. ZIP, PDF, JPG e PNG precisam ter a assinatura certa. STL, PLY e OBJ não podem ser programa nem script.
+- **Cabeçalhos do site:**
+  - `X-Frame-Options: DENY`;
+  - HSTS com `includeSubDomains`;
+  - CSP básica (`frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`, `upgrade-insecure-requests`);
+  - arquivos e pastas ocultos (`.git`, `.claude`…) bloqueados pelo próprio `.htaccess`.
+- **PHP em produção:** `.user.ini` com `display_errors` desligado e `expose_php` off. O sistema também desliga a exibição de erros por conta própria.
+
 ## 2.24 — 18/12/2026 — Nota fiscal em PDF enviada pelo WhatsApp a partir da cobrança
 - Ficha da cobrança, cartão **Nota fiscal (PDF)**: para a nota emitida fora do painel (Portal Nacional ou tela do
   Asaas), suba o PDF (DANFSe), informe o nº (opcional), escolha **Dentista do caso** ou **Clínica** e clique em

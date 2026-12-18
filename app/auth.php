@@ -94,10 +94,55 @@ function csrf_verificar(): void {
     }
 }
 
-/* Erro de senha ou código: sem bloqueio por tempo (pedido do dono do site). Cada erro só demora 1 segundo para
-   responder, o que torna inviável um robô testar milhares de senhas, e o código do autenticador continua exigido. */
-function login_falhou(): void {
+/* ---------- Tentativas suspeitas: registro e limite por IP ----------
+   Cada erro de senha/código fica no histórico (auditoria, ação "login_falhou", com o IP e o login mascarado) e
+   demora 1 segundo para responder. Depois de LOGIN_FALHAS_MAX erros do mesmo IP em LOGIN_BLOQUEIO_MIN minutos,
+   o IP fica bloqueado nesse intervalo (a conta não é travada: quem erra não tranca o dono). */
+const LOGIN_FALHAS_MAX = 10;
+const LOGIN_BLOQUEIO_MIN = 15;
+const LOGIN_BLOQUEIO_MSG = 'Muitas tentativas com erro a partir desta conexão. Aguarde 15 minutos e tente de novo.';
+
+function limite_ativo(): bool { return !getenv('GRSCAN_SEM_LIMITE') || (bool)getenv('GRSCAN_TESTE_LIMITE'); }
+
+/* Quantas vezes este IP registrou $acao nos últimos $janelaSeg segundos passou de $max? */
+function limite_ip_excedido(string $acao, int $max, int $janelaSeg): bool {
+    if (!limite_ativo()) return false;
+    $st = db()->prepare('SELECT COUNT(*) FROM auditoria WHERE acao = ? AND ip = ? AND criado_em >= ?');
+    $st->execute([$acao, ip_cliente(), date('Y-m-d H:i:s', time() - $janelaSeg)]);
+    return (int)$st->fetchColumn() >= $max;
+}
+
+function login_mascarado(string $login): string {
+    $login = trim($login);
+    if ($login === '') return '';
+    if (str_contains($login, '@')) { [$u, $d] = explode('@', $login, 2); return mb_substr($u, 0, 2) . '***@' . mb_substr($d, 0, 60); }
+    $n = preg_replace('/\D/', '', $login);
+    return $n !== '' ? '***' . substr($n, -4) : '***';
+}
+
+function login_falhou(string $onde = 'painel', string $login = ''): void {
+    try { auditar(null, 'login_falhou', ['onde' => $onde, 'login' => login_mascarado($login)]); } catch (Throwable $e) { error_log('GR Scan login_falhou: ' . $e->getMessage()); }
     if (!getenv('GRSCAN_SEM_LIMITE')) sleep(1);
+}
+
+function login_bloqueado(): bool {
+    $b = limite_ip_excedido('login_falhou', LOGIN_FALHAS_MAX, LOGIN_BLOQUEIO_MIN * 60);
+    if ($b) { try { auditar(null, 'login_bloqueado', []); } catch (Throwable $e) {} }
+    return $b;
+}
+
+/* Pedidos que mandam e-mail/WhatsApp (nova senha, código): no máximo 5 por hora por IP */
+function pedido_envio_permitido(string $acao): bool {
+    if (limite_ip_excedido($acao, 5, 3600)) return false;
+    try { auditar(null, $acao, []); } catch (Throwable $e) {}
+    return true;
+}
+
+/* Resumo para o início do painel: falhas de login nas últimas 24 h, por IP */
+function login_falhas_recentes(): array {
+    $st = db()->prepare("SELECT ip, COUNT(*) AS n FROM auditoria WHERE acao = 'login_falhou' AND criado_em >= ? GROUP BY ip ORDER BY n DESC");
+    $st->execute([date('Y-m-d H:i:s', time() - 86400)]);
+    return $st->fetchAll();
 }
 
 function senha_gerar_hash(string $senha): string {
@@ -126,7 +171,7 @@ function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
 
 /* ---------- Esqueci minha senha ---------- */
 
-const RECUPERACAO_MIN = 30;
+const RECUPERACAO_MIN = 15;
 
 /* Endereço do painel para o link do e-mail: só o domínio do site (ou o local dos testes), nunca o Host de quem pediu */
 function painel_url_base(): string {
@@ -176,7 +221,7 @@ function senha_recuperacao_concluir(string $token, string $nova, string $confirm
     if ($nova !== $confirma) return 'As duas senhas não são iguais.';
     if ((int)$r['totp_ativo']) {
         $passo = totp_passo((string)$r['totp_segredo'], $codigo);
-        if ($passo === null || $passo <= (int)$r['totp_ultimo']) { login_falhou(); return 'Código do autenticador inválido.'; }
+        if ($passo === null || $passo <= (int)$r['totp_ultimo']) { login_falhou('painel-recuperar', (string)$r['email']); return 'Código do autenticador inválido.'; }
         db()->prepare('UPDATE admins SET totp_ultimo = ? WHERE id = ?')->execute([$passo, $r['id']]);
     }
     db()->prepare('UPDATE admins SET senha_hash = ? WHERE id = ?')->execute([senha_gerar_hash($nova), $r['id']]);
