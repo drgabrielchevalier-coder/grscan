@@ -506,6 +506,78 @@ function nf_aplicar(int $cobrancaId, array $nf): void {
     if ($st === 'AUTHORIZED' && $antes && $antes['nf_status'] !== 'AUTHORIZED') cobranca_novidade($cobrancaId, 'nf');
 }
 
+/* ---------- Nota fiscal em PDF (emitida fora do painel: Portal Nacional ou tela do Asaas) ---------- */
+
+const NF_PDF_MAX = 5 * 1024 * 1024;
+
+/* Guarda o PDF da nota na pasta de dados (fora do site) ligado à cobrança. Troca o anterior. Devolve erro ou null. */
+function nf_pdf_guardar(int $cobrancaId, string $tmp, string $numero = ''): ?string {
+    $c = cobranca_por_id($cobrancaId);
+    if (!$c) return 'Cobrança não encontrada.';
+    if (!is_file($tmp) || filesize($tmp) === 0) return 'Escolha o PDF da nota.';
+    if (filesize($tmp) > NF_PDF_MAX) return 'O PDF passa de 5 MB.';
+    $fh = fopen($tmp, 'rb'); $ini = (string)fread($fh, 1024); fclose($fh);
+    if (!str_contains($ini, '%PDF-')) return 'O arquivo não é um PDF.';
+    $numero = mb_substr(preg_replace('/[^\w.\/-]/u', '', trim($numero)), 0, 30);
+    $rel = 'notas/' . date('Y-m') . '/cob-' . $cobrancaId . '-' . bin2hex(random_bytes(6)) . '.pdf';
+    $dest = pasta_dados() . '/' . $rel;
+    if (!is_dir(dirname($dest)) && !@mkdir(dirname($dest), 0700, true) && !is_dir(dirname($dest))) return 'Não foi possível guardar o PDF.';
+    if (!(is_uploaded_file($tmp) ? move_uploaded_file($tmp, $dest) : copy($tmp, $dest))) return 'Não foi possível guardar o PDF.';
+    if ($antigo = nf_pdf_caminho($c)) @unlink($antigo);
+    db()->prepare('UPDATE cobrancas SET nf_arquivo = ?, nf_numero = ?, atualizado_em = ? WHERE id = ?')
+        ->execute([$rel, $numero !== '' ? $numero : $c['nf_numero'], agora(), $cobrancaId]);
+    $c = cobranca_por_id($cobrancaId);
+    $v = 'R$ ' . number_format((int)$c['valor_centavos'] / 100, 2, ',', '.');
+    portal_novidade((int)$c['clinica_id'], 'financeiro', 'Nota fiscal' . ($c['nf_numero'] !== '' ? ' nº ' . $c['nf_numero'] : '') . " disponível ($v).",
+        $c['atendimento_id'] ? (int)$c['atendimento_id'] : null, null, 'financeiro.php');
+    return null;
+}
+
+/* Caminho completo do PDF guardado (null se não há ou sumiu) */
+function nf_pdf_caminho(array $c): ?string {
+    $rel = (string)($c['nf_arquivo'] ?? '');
+    if ($rel === '' || !preg_match('~^notas/\d{4}-\d{2}/cob-\d+-[0-9a-f]+\.pdf$~', $rel)) return null;
+    $p = pasta_dados() . '/' . $rel;
+    return is_file($p) ? $p : null;
+}
+
+function nf_pdf_nome(array $c): string {
+    return 'nota-fiscal' . ($c['nf_numero'] !== '' ? '-' . preg_replace('/[^\w-]/', '-', $c['nf_numero']) : '-' . $c['id']) . '-gr-scan.pdf';
+}
+
+/* Quem pode receber a nota: ['dentista' => [número, saudação, nome], 'clinica' => [...]] (só com número) */
+function cobranca_destinos_nf(array $c): array {
+    $r = [];
+    if ($c['atendimento_id'] && ($a = atendimento_por_id((int)$c['atendimento_id'])) && $a['dentista_id']) {
+        $st = db()->prepare('SELECT telefone FROM dentistas WHERE id = ?'); $st->execute([$a['dentista_id']]);
+        $n = wa_numero((string)$st->fetchColumn());
+        if ($n !== '') $r['dentista'] = [$n, wa_variaveis($a)['{saudacao}'], (string)$a['dentista_nome']];
+    }
+    $cli = clinica_por_id((int)$c['clinica_id']);
+    $n = wa_numero((string)($cli['telefone'] ?? ''));
+    if ($n !== '') $r['clinica'] = [$n, 'equipe ' . $c['clinica_nome'], $c['clinica_nome']];
+    return $r;
+}
+
+/* Envia o PDF guardado pelo WhatsApp ('dentista' ou 'clinica'). Devolve [enviado, aviso]. */
+function nf_pdf_enviar(int $cobrancaId, string $para = '', ?int $adminId = null): array {
+    $c = cobranca_por_id($cobrancaId);
+    if (!$c) return [false, 'Cobrança não encontrada.'];
+    $arq = nf_pdf_caminho($c);
+    if (!$arq) return [false, 'Suba o PDF da nota primeiro.'];
+    $dest = cobranca_destinos_nf($c);
+    if (!$dest) return [false, 'Nem o dentista do caso nem a clínica têm WhatsApp cadastrado.'];
+    [$num, $saud] = $dest[$para] ?? reset($dest);
+    if (!wa_configurado()) return [false, 'WhatsApp da GR Scan não conectado: o PDF ficou guardado; envie depois.'];
+    $vars = ['{nf}' => $c['nf_numero'] !== '' ? 'nº ' . $c['nf_numero'] . ' (PDF anexo)' : 'em anexo'] + cobranca_variaveis($c, $saud, false);
+    $texto = wa_preencher(wa_modelo('nf')['texto'], $vars);
+    [$mid, $e] = wa_enviar_arquivo($num, $arq, nf_pdf_nome($c), $texto, ['gatilho' => 'nf', 'atendimento_id' => $c['atendimento_id'] ? (int)$c['atendimento_id'] : null, 'admin_id' => $adminId]);
+    if (!$mid || $e) return [false, $e ?: 'O PDF não foi enviado.'];
+    db()->prepare('UPDATE cobrancas SET nf_enviada_em = ? WHERE id = ?')->execute([agora(), $cobrancaId]);
+    auditar($adminId, 'nf_pdf_enviada', ['cobranca' => $cobrancaId]);
+    return [true, null];
+}
+
 /* ---------- WhatsApp ---------- */
 
 /* Para quem vai a cobrança: telefone da clínica; sem ele, o dentista do atendimento. Devolve [número, saudação]. */
@@ -533,6 +605,7 @@ function cobranca_variaveis(array $c, string $saudacao, bool $temPix): array {
 function cobranca_whatsapp(int $id, string $modelo = 'cobranca', ?int $adminId = null, bool $manual = true): array {
     $c = cobranca_por_id($id);
     if (!$c) return [false, 'Cobrança não encontrada.', ''];
+    if ($modelo === 'nf' && $manual && nf_pdf_caminho($c)) { [$ok, $av] = nf_pdf_enviar($id, '', $adminId); return [$ok, $av, '']; }
     [$num, $saud] = cobranca_destino($c);
     if ($num === '') return [false, 'A clínica não tem telefone cadastrado.', ''];
     $cli = clinica_por_id((int)$c['clinica_id']);
