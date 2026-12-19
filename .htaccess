@@ -35,9 +35,8 @@ AddType application/wasm .wasm
   Header always set X-Frame-Options "DENY"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
-  # CSP básica do site público: ninguém embute o site em frame, sem plugins, formulários só para o próprio site.
-  # O painel e o portal mandam uma CSP completa e mais rígida pelo PHP (cabecalhos_painel).
-  Header always set Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests"
+  # CSP: o site público usa uma meta tag no index.html; o painel e o portal mandam a CSP rígida pelo PHP
+  # (cabecalhos_painel). Não definir CSP aqui: no servidor ela substituía a do PHP.
   Header always unset X-Powered-By
   Header unset X-Powered-By
 </IfModule>
