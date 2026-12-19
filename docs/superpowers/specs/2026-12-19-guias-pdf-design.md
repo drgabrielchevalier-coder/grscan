@@ -22,7 +22,8 @@ Os modelos de referência são os do laboratório: solicitação de visita (entr
 Todas têm um cabeçalho com:
 - logo e dados da GR Scan;
 - título da guia;
-- **Nº da guia** (sequência única: Nº 000001, 000002…) com **código de barras** do número;
+- **Nº da guia** (sequência única: Nº 000001, 000002…);
+- **código de rastreio** e **QR Code** (ver "Rastreio" abaixo), no lugar do código de barras;
 - data e hora em que foi gerada.
 
 No rodapé: "Gerada por <nome do admin>" e página X/Y.
@@ -71,6 +72,25 @@ No rodapé: "Gerada por <nome do admin>" e página X/Y.
 - **Tabela de cobranças:** descrição, vencimento, valor, situação, pago em.
 - **Totais:** serviços no período, pago, em aberto a vencer, vencido e **saldo em aberto**.
 
+## Rastreio: código e QR Code (padrão do Prótea)
+
+- **O código:** cada guia recebe um código único e aleatório, como no Prótea.
+  - Formato: `GR` + 10 caracteres sem letras confundíveis (ex.: `GR7KQ2M9XHT4`).
+  - É impossível de adivinhar, então dá para usar numa página aberta.
+  - Fica impresso ao lado do QR e no rodapé da guia.
+- **O QR Code:** abre `grscan.implantstore.com.br/guia/?c=CÓDIGO`.
+  - É gerado no próprio servidor, sem serviço externo.
+  - Usa um gerador de QR pequeno e gratuito (qrcode-generator, MIT, o mesmo autor da biblioteca que o Prótea usa), guardado em `app/vendor/`.
+- **A página de visualização** (`/guia/`) não pede login e mostra só o que não é sigiloso:
+  - tipo da guia, nº, código e data em que foi gerada;
+  - **vínculo:** caso nº e nome da clínica;
+  - para a guia do motoboy, Entrega/Coleta, data e período M/T;
+  - situação: válida, substituída por uma guia mais nova (com o nº da nova) ou cancelada.
+- **A página não mostra nunca:** paciente, valores, telefone, endereço, itens e observações.
+- **Detalhe com login:** botões "Abrir no painel" (equipe GR Scan) e "Abrir no portal" (clínica) levam ao caso ou extrato completo, depois do login de cada um.
+- **Busca no painel:** campo "Rastrear guia" para digitar o código (ou colar o link lido pelo celular) e ir direto à guia e ao caso.
+- **Proteção:** a página tem limite de consultas por IP e não aparece no Google (`noindex`). Código inválido ou inexistente recebe a mesma resposta "Guia não encontrada".
+
 ## Onde aparece no sistema
 
 **Ficha do caso** (`admin/atendimentos.php`), cartão **"Guias"**:
@@ -95,6 +115,8 @@ Uma tabela **`guias`**, criada pelo próprio sistema como as outras (em `app/bas
 | coluna | para quê |
 |---|---|
 | `id` | também é o nº da guia (Nº 000123) |
+| `codigo` | código de rastreio (`GR…`, único), usado no QR e na página `/guia/` |
+| `situacao` | `valida`, `substituida` (aponta para a guia nova) ou `cancelada` |
 | `tipo` | `agendamento`, `realizado`, `motoboy`, `extrato` |
 | `clinica_id`, `atendimento_id`, `dentista_id` | a quem se refere (o caso é vazio no extrato) |
 | `dados_json` | **cópia dos dados no momento da geração**: reabrir a guia mostra exatamente o que foi entregue, mesmo que o caso mude depois |
@@ -109,7 +131,8 @@ Nenhuma tabela existente muda. Tudo vai para o histórico (`auditoria`): guia ge
 **PHP:**
 - cada guia gera um PDF válido com os textos certos (acentos inclusive);
 - o número é sequencial;
-- o código de barras sai do número;
+- o código de rastreio é único e o QR aponta para `/guia/?c=`;
+- a página `/guia/` não mostra paciente, valores nem endereço, e mostra "substituída" quando há guia nova;
 - a guia do motoboy não tem valor nem paciente;
 - os totais do extrato conferem;
 - o portal só entrega a guia da própria clínica.
@@ -126,4 +149,4 @@ Tudo isso roda em SQLite e MySQL.
 
 - **Envio automático:** por exemplo, mandar o comprovante de agendamento sozinho quando o pedido for confirmado. Nesta versão o envio é pelo botão.
 - **Registro de rota do motoboy:** saída, entregue, foto do recebido.
-- **QR code** na guia para conferir a autenticidade no site.
+- **Registro de entrega pelo motoboy:** lendo o QR, ele marca Entregue/Coletado.
