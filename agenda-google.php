@@ -273,3 +273,30 @@ function ag_criar_evento(DateTimeImmutable $inicio, DateTimeImmutable $fim, $tit
         'reminders' => ['useDefault' => false, 'overrides' => [['method' => 'popup', 'minutes' => 120]]],
     ]);
 }
+
+/* Diagnóstico passo a passo da conexão (usado em admin/agenda-diagnostico.php, só o master) */
+function ag_diagnostico(): array {
+    $c = ag_config(); $r = [];
+    $r['1_arquivo_chave'] = is_readable($c['ARQUIVO_CHAVE']) ? 'ok' : 'NÃO ENCONTRADO em ' . $c['ARQUIVO_CHAVE'];
+    $r['2_php'] = (function_exists('curl_init') ? 'curl ok' : 'SEM curl') . ', ' . (function_exists('openssl_sign') ? 'openssl ok' : 'SEM openssl');
+    if (is_readable($c['ARQUIVO_CHAVE'])) {
+        $k = json_decode((string)file_get_contents($c['ARQUIVO_CHAVE']), true);
+        $r['3_conta_servico'] = $k['client_email'] ?? 'arquivo .json inválido';
+        $tz = new DateTimeZone($c['FUSO']); $de = new DateTimeImmutable('today', $tz); $ate = $de->modify('+7 days');
+        try { ag_token(); $r['4_login_google'] = 'ok'; }
+        catch (Throwable $e) { $r['4_login_google'] = 'ERRO: ' . $e->getMessage(); }
+        if (($r['4_login_google'] ?? '') === 'ok') {
+            if (ag_modo() === 'blocos') {
+                try { $r['5_agenda_disponivel'] = 'ok (' . count(ag_janelas($de, $ate)) . ' blocos nos próximos 7 dias)'; }
+                catch (Throwable $e) { $r['5_agenda_disponivel'] = 'ERRO: ' . $e->getMessage(); }
+            } else {
+                $r['5_expediente'] = 'modo livre: ' . count(ag_janelas_expediente($de, $ate, $c)) . ' períodos de expediente nos próximos 7 dias';
+            }
+            try { $r['6_agenda_principal'] = 'ok (' . count(ag_ocupados($de, $ate)) . ' compromissos nos próximos 7 dias)'; }
+            catch (Throwable $e) { $r['6_agenda_principal'] = 'ERRO: ' . $e->getMessage(); }
+        }
+    }
+    $r['hora_do_servidor'] = date('c');
+    return $r;
+}
+

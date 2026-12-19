@@ -133,6 +133,7 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     await p.goto(atdUrl);
     ok("arquivos: botão de gerar link desativado sem arquivos", await p.isDisabled("#gerar-link"));
     const conteudo = crypto.randomBytes(5 * 1024 * 1024 + 123);
+    conteudo.write("solid caso\n", 0); // STL começa com texto (o servidor recusa conteúdo que pareça programa)
     const partes = [];
     p.on("request", (q) => { if (/acao=parte/.test(q.url())) partes.push(q.url()); });
     await p.setInputFiles("#arq-input", [

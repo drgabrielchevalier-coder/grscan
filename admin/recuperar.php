@@ -1,5 +1,5 @@
 <?php
-/* Esqueci minha senha: pede o e-mail e manda um link de uso único (30 min). Pelo link, cria a senha nova;
+/* Esqueci minha senha: pede o e-mail e manda um link de uso único (15 min). Pelo link, cria a senha nova;
    se o aplicativo autenticador estiver ativo, o código dele também é pedido. */
 require __DIR__ . '/../app/painel.php';
 cabecalhos_painel();
@@ -15,9 +15,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($token === '') {
         $email = trim((string)($_POST['email'] ?? ''));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $erro = 'Digite o e-mail de acesso ao painel.';
+        elseif (!pedido_envio_permitido('recuperacao_pedida')) $erro = 'Muitos pedidos a partir desta conexão. Aguarde uma hora e tente de novo.';
         else { senha_recuperacao_pedir($email, $ip); $enviado = true; }
     } else {
-        $erro = senha_recuperacao_concluir($token, (string)($_POST['senha'] ?? ''), (string)($_POST['senha2'] ?? ''), (string)($_POST['codigo'] ?? ''), $ip) ?? '';
+        $erro = login_bloqueado() ? LOGIN_BLOQUEIO_MSG : senha_recuperacao_concluir($token, (string)($_POST['senha'] ?? ''), (string)($_POST['senha2'] ?? ''), (string)($_POST['codigo'] ?? ''), $ip) ?? '';
         $feito = $erro === '';
     }
 }

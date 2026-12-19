@@ -16,7 +16,7 @@ const PORTAL_PAPEL_DICA = [
 ];
 const PORTAL_INATIVIDADE = 4 * 3600;   // 4 h sem usar: entra de novo
 const PORTAL_CONVITE_DIAS = 7;
-const PORTAL_SENHA_MIN = 30;           // link de nova senha
+const PORTAL_SENHA_MIN = 15;           // link de nova senha
 const PORTAL_CODIGO_MIN = 10;
 const PORTAL_CODIGO_TENTATIVAS = 5;
 
@@ -132,7 +132,7 @@ function portal_achar(string $login): ?array {
 function portal_entrar_senha(string $email, string $senha): ?array {
     $u = str_contains($email, '@') ? portal_achar($email) : null;
     if ($u && $u['senha_hash'] !== '' && password_verify($senha, $u['senha_hash'])) return $u;
-    login_falhou();
+    login_falhou('portal', $email);
     return null;
 }
 
@@ -163,7 +163,7 @@ function portal_enviar_email(string $email, string $assunto, string $titulo, str
 
 function portal_url(string $caminho): string { return painel_url_base() . '/clinica/' . ltrim($caminho, '/'); }
 
-/* ---------- Links de uso único: convite (7 dias) e nova senha (30 min) ---------- */
+/* ---------- Links de uso único: convite (7 dias) e nova senha (15 min) ---------- */
 
 function portal_link_criar(int $usuarioId, string $tipo): string {
     db()->prepare('UPDATE portal_links SET usado_em = ? WHERE usuario_id = ? AND tipo = ? AND usado_em IS NULL')->execute([agora(), $usuarioId, $tipo]);
@@ -225,7 +225,7 @@ function portal_convidar_enviar(array $u, string $quem): array {
 /* Esqueci a senha: sempre "enviado" para quem pede (não revela se existe) */
 function portal_senha_pedir(string $login): void {
     $u = portal_achar($login);
-    if (!$u) { login_falhou(); return; }
+    if (!$u) { login_falhou('portal-senha', $login); return; }
     $link = portal_url('convite.php?t=' . portal_link_criar((int)$u['id'], 'senha'));
     $texto = "GR Scan · portal da clínica\n\nPara criar uma nova senha, abra o link (vale " . PORTAL_SENHA_MIN . " minutos, uma vez só):\n$link\n\nSe não foi você que pediu, ignore: a senha atual continua valendo.";
     if (!str_contains($login, '@') || !portal_enviar_email($u['email'], 'GR Scan — nova senha do portal', 'Nova senha do portal',
@@ -240,7 +240,7 @@ function portal_senha_pedir(string $login): void {
 function portal_codigo_pedir(string $login): string {
     $u = portal_achar($login);
     $canal = str_contains($login, '@') ? 'e-mail' : 'WhatsApp';
-    if (!$u) { login_falhou(); return $canal; }
+    if (!$u) { login_falhou('portal-codigo', $login); return $canal; }
     $st = db()->prepare('SELECT COUNT(*) FROM portal_codigos WHERE usuario_id = ? AND criado_em >= ?');
     $st->execute([$u['id'], date('Y-m-d H:i:s', time() - 3600)]);
     if ((int)$st->fetchColumn() >= 6) return $canal; // no máximo 6 códigos por hora
@@ -260,14 +260,14 @@ function portal_codigo_pedir(string $login): string {
 function portal_codigo_conferir(string $login, string $codigo): ?array {
     $u = portal_achar($login);
     $codigo = preg_replace('/\D/', '', $codigo);
-    if (!$u || strlen($codigo) !== 6) { login_falhou(); return null; }
+    if (!$u || strlen($codigo) !== 6) { login_falhou('portal-codigo', $login); return null; }
     $st = db()->prepare('SELECT * FROM portal_codigos WHERE usuario_id = ? AND usado_em IS NULL AND expira_em > ? ORDER BY id DESC LIMIT 1');
     $st->execute([$u['id'], time()]);
     $c = $st->fetch();
-    if (!$c || (int)$c['tentativas'] >= PORTAL_CODIGO_TENTATIVAS) { login_falhou(); return null; }
+    if (!$c || (int)$c['tentativas'] >= PORTAL_CODIGO_TENTATIVAS) { login_falhou('portal-codigo', $login); return null; }
     if (!hash_equals($c['codigo_hash'], hash('sha256', $u['id'] . ':' . $codigo))) {
         db()->prepare('UPDATE portal_codigos SET tentativas = tentativas + 1 WHERE id = ?')->execute([$c['id']]);
-        login_falhou();
+        login_falhou('portal-codigo', $login);
         return null;
     }
     db()->prepare('UPDATE portal_codigos SET usado_em = ? WHERE id = ?')->execute([agora(), $c['id']]);

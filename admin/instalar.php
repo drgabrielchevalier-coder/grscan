@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim((string)($_POST['email'] ?? ''));
     $nome = trim((string)($_POST['nome'] ?? ''));
     $senha = (string)($_POST['senha'] ?? '');
-    if (!hash_equals((string)$cfg['chave_instalacao'], trim((string)($_POST['chave'] ?? '')))) { $erro = 'Chave de instalação incorreta.'; login_falhou(); }
+    if (!hash_equals((string)$cfg['chave_instalacao'], trim((string)($_POST['chave'] ?? '')))) { $erro = 'Chave de instalação incorreta.'; login_falhou('instalar'); }
     elseif ($nome === '' || mb_strlen($nome) > 80) $erro = 'Informe o nome.';
     elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) $erro = 'E-mail inválido.';
     elseif ($e = senha_valida($senha)) $erro = $e;

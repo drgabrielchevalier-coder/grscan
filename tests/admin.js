@@ -258,7 +258,7 @@ async function codigo(seg) {
     await p.fill("#form-recuperar [name=email]", EMAIL); await p.click("#form-recuperar button");
     const mail = fs.readFileSync(path.join(DADOS, "ultimo-email-teste.txt"), "utf8");
     const linkRec = (mail.match(/http:\/\/127\.0\.0\.1:\d+\/admin\/recuperar\.php\?t=[0-9a-f]{64}/) || [""])[0];
-    ok("esqueci: e-mail com o link de uso único", linkRec !== "" && mail.includes("30 minutos"), mail.slice(0, 200));
+    ok("esqueci: e-mail com o link de uso único", linkRec !== "" && mail.includes("15 minutos"), mail.slice(0, 200));
     const SENHA_NOVA = "senha-nova-recuperada-456";
     await p.goto(linkRec);
     await p.fill("#form-nova-senha [name=senha]", SENHA_NOVA); await p.fill("#form-nova-senha [name=senha2]", SENHA_NOVA); await p.fill("#form-nova-senha [name=codigo]", "000000");

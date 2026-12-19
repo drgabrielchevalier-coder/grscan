@@ -7,6 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     portal_csrf_verificar();
     $login = trim((string)($_POST['login'] ?? ''));
     if ($login === '') $erro = 'Informe seu e-mail ou celular.';
+    elseif (!pedido_envio_permitido('portal_senha_pedida')) $erro = 'Muitos pedidos a partir desta conexão. Aguarde uma hora e tente de novo.';
     else { portal_senha_pedir($login); $enviado = true; }
 }
 portal_inicio_entrada('Nova senha'); ?>
