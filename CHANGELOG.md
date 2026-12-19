@@ -1,5 +1,10 @@
 # Registro de alterações — GR Scan
 
+## 2.26 — 19/12/2026 — Correção da CSP do painel
+- A CSP básica que a 2.25 pôs no `.htaccess` substituía, no servidor, a CSP rígida que o painel e o portal mandam pelo PHP.
+  Agora a CSP do site público vai numa meta tag do `index.html` e o painel/portal voltam a usar só a CSP rígida.
+  O bloqueio de embutir o site em outra página continua pelo `X-Frame-Options: DENY`.
+
 ## 2.25 — 18/12/2026 — Auditoria de segurança
 - **Tentativas de entrada:**
   - erros de senha ou código (painel e portal) ficam no histórico, com o IP e o login mascarado;
