@@ -221,3 +221,7 @@ afirmar(array_column(guias_portal_do_caso($at4, $resp), 'id') === [(int)$ga4] &&
 afirmar(isset(WA_GATILHOS['guia']) && str_contains(wa_modelos_padrao()['guia'], '{codigo}'), 'whatsapp: modelo "guia" editável em Modelos');
 proc_terminate($peG);
 putenv('GRSCAN_PDF_SEM_COMPRESSAO');
+
+// ---------- Etapa 6: rastreio ----------
+afirmar(guia_painel_url($GA4) === 'atendimentos.php?id=' . $at4 . '&guia=' . (int)$ga4 . '#guias' && guia_painel_url($GX) === 'clinicas.php?id=' . $cx . '&guia=' . (int)$gx . '#extrato', 'rastreio: caminho no painel (caso ou extrato na clínica)');
+afirmar((int)guia_por_codigo(guia_codigo_normalizar(GUIA_URL_RASTREIO . strtolower($GA4['codigo'])))['id'] === (int)$ga4 && guia_por_codigo(guia_codigo_normalizar('GR' . str_repeat('2', 10))) === null, 'rastreio: acha pelo link lido do QR; código inexistente não acha');

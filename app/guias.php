@@ -512,6 +512,17 @@ function guia_gerar_do_caso(string $tipo, int $atendimentoId, array $post, int $
     return [$id, $erro ? [$erro] : []];
 }
 
+/* Onde a guia aparece no painel (caminho relativo a admin/) */
+function guia_painel_url(array $g): string {
+    if ($g['tipo'] === 'extrato' || !$g['atendimento_id']) return 'clinicas.php?id=' . (int)$g['clinica_id'] . '&guia=' . (int)$g['id'] . '#extrato';
+    return 'atendimentos.php?id=' . (int)$g['atendimento_id'] . '&guia=' . (int)$g['id'] . '#guias';
+}
+
+/* Campo "Rastrear guia" do painel (lista de atendimentos e início) */
+function guia_form_rastrear_html(): string {
+    return '<form class="filtros rastrear" method="get" action="atendimentos.php" id="rastrear"><label>Rastrear guia<input name="rastrear" id="rastrear-codigo" maxlength="200" autocomplete="off" placeholder="Código GR... ou link lido do QR"></label><button type="submit" class="btn btn--line">Rastrear</button></form>';
+}
+
 /* ---------- Envio pelo WhatsApp ---------- */
 
 /* Quem pode receber a guia: ['dentista' => [número, saudação, rótulo], 'clinica' => [...]] (só quem tem WhatsApp) */

@@ -1,0 +1,7 @@
+# Página de conferência das guias (QR Code): fora dos buscadores, sem cache e sem listar a pasta
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+  Header always set Cache-Control "no-store, max-age=0"
+  Header always set Referrer-Policy "no-referrer"
+</IfModule>
+Options -Indexes

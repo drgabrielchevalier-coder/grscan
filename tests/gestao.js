@@ -184,6 +184,37 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     ok("CSRF: POST sem token é recusado (403)", r.status() === 403, r.status());
     await foto("gestao-atendimento");
 
+    // ---------- Rastreio: página pública /guia/ e "Rastrear guia" no painel ----------
+    await p.goto(atdUrl + "#guias");
+    const codigos = await p.$$eval("#guias-lista tbody tr", (rs) => rs.map((r) => ({ id: r.dataset.guia, codigo: r.querySelector("td small").textContent.trim(), txt: r.textContent })));
+    const gAg = codigos.find((c) => c.txt.includes("Comprovante de agendamento") && c.txt.includes("Válida"));
+    const gSub = codigos.find((c) => c.txt.includes("Substituída"));
+    const gMot = codigos.find((c) => c.txt.includes("Guia do motoboy"));
+    const pubG = await (await b.newContext({ viewport: { width: 390, height: 760 } })).newPage();
+    const rg = await pubG.goto(BASE + "/guia/?c=" + gAg.codigo.toLowerCase());
+    const htmlG = await pubG.content();
+    ok("rastreio: página abre sem login e mostra tipo, código, caso e clínica", rg.status() === 200 && htmlG.includes("Comprovante de agendamento") && htmlG.includes(gAg.codigo) && /ATD-\d{4}-00001/.test(htmlG) && htmlG.includes("Clínica Sorriso") && (await pubG.textContent("#situacao")).startsWith("Válida"));
+    ok("rastreio: sem paciente, valores, telefone, endereço nem observação", !htmlG.includes("M.S.") && !htmlG.includes("R$") && !htmlG.includes("385") && !htmlG.includes("Portaria") && !htmlG.includes("99999-0000") && !htmlG.includes("Américas"), htmlG.slice(0, 200));
+    if (SHOTS) await pubG.screenshot({ path: path.join(SHOTS, "guia-rastreio.png"), fullPage: true });
+    ok("rastreio: sem rolagem lateral no celular", await pubG.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    ok("rastreio: cabeçalhos rígidos", /script-src 'none'/.test(rg.headers()["content-security-policy"]) && rg.headers()["x-robots-tag"].includes("noindex") && rg.headers()["referrer-policy"] === "no-referrer");
+    ok("rastreio: botões pedem login", (await pubG.getAttribute("#abrir-painel", "href")).includes("/admin/atendimentos.php?id=") && (await pubG.getAttribute("#abrir-portal", "href")).includes("/clinica/caso.php?id="));
+    await pubG.click("#abrir-painel"); await pubG.waitForLoadState();
+    ok("rastreio: Abrir no painel sem login vai para a entrada", /admin\/(entrar|login)/.test(pubG.url()) || (await pubG.content()).includes("senha"), pubG.url());
+    await pubG.goto(BASE + "/guia/?c=" + gSub.codigo);
+    ok("rastreio: guia substituída mostra a nova", (await pubG.textContent("#situacao")).includes("Substituída pela nº"));
+    await pubG.goto(BASE + "/guia/?c=" + gMot.codigo);
+    ok("rastreio: motoboy mostra Entrega e período, sem portal", (await pubG.textContent("#dados")).includes("Entrega · ") && (await pubG.textContent("#dados")).includes("T (tarde)") && (await pubG.locator("#abrir-portal").count()) === 0 && !(await pubG.content()).includes("Protético Paulo") && !(await pubG.content()).includes("Assembleia"));
+    const r404g = await pubG.goto(BASE + "/guia/?c=GR2222222222");
+    ok("rastreio: código inexistente dá 404", r404g.status() === 404 && (await pubG.textContent("h1")).includes("Guia não encontrada"));
+    await pubG.context().close();
+    await p.goto(BASE + "/admin/index.php");
+    await p.fill("#rastrear-codigo", BASE + "/guia/?c=" + gMot.codigo.toLowerCase()); await p.click("#rastrear button");
+    await p.waitForURL(/atendimentos\.php\?id=\d+&guia=\d+/);
+    ok("rastrear no painel: link colado leva ao caso com a guia destacada", (await p.getAttribute("#guias-lista tr.destaque", "data-guia")) === gMot.id);
+    await p.goto(BASE + "/admin/atendimentos.php"); await p.fill("#rastrear-codigo", "GR2222222222"); await p.click("#rastrear button");
+    ok("rastrear no painel: código desconhecido avisa", (await p.textContent("main")).includes("Guia não encontrada"));
+
     // ---------- Extrato do período (ficha da clínica) ----------
     await p.goto(clinicaUrl + "#extrato");
     ok("extrato: período padrão é o mês atual", (await p.inputValue("#ex-de")) === diaMais(0).slice(0, 8) + "01" && (await p.isChecked("#ex-cobrancas")));

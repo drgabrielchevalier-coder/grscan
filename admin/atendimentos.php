@@ -21,6 +21,12 @@ if (isset($_GET['guia_pdf'])) {
     header('Content-Length: ' . filesize($arq));
     readfile($arq); exit;
 }
+// Rastrear guia: código ou link lido do QR leva direto ao caso (ou ao extrato na clínica)
+if (isset($_GET['rastrear'])) {
+    $gr = guia_por_codigo(guia_codigo_normalizar((string)$_GET['rastrear']));
+    if ($gr) { auditar($aid, 'guia_rastreada', ['guia' => (int)$gr['id']]); header('Location: ' . guia_painel_url($gr), true, 303); exit; }
+    header('Location: atendimentos.php?rastreio=nao#rastrear', true, 303); exit;
+}
 $id = isset($_GET['id']) ? (int)$_GET['id'] : null;
 $orcId = isset($_GET['orcamento']) ? (int)$_GET['orcamento'] : null;
 
@@ -488,6 +494,8 @@ $total = array_sum(array_map(fn($t) => $t['status'] === 'cancelado' ? 0 : (int)$
 painel_inicio('Atendimentos', $admin); ?>
 <h1>Atendimentos</h1>
 <p class="acoes"><a class="btn btn--gold" href="atendimentos.php?novo=1">Novo atendimento</a> <a class="btn btn--line" href="agenda.php">Agenda da semana</a></p>
+<?= isset($_GET['rastreio']) ? aviso('Guia não encontrada. Confira o código impresso ao lado do QR Code (GR + 10 caracteres).') : '' ?>
+<?= guia_form_rastrear_html() ?>
 <form class="filtros" method="get">
   <label>De<input type="date" name="de" value="<?= h($de) ?>"></label>
   <label>Até<input type="date" name="ate" value="<?= h($ate) ?>"></label>
