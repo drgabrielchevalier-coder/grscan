@@ -239,6 +239,116 @@ function guia_dados_validar(string $tipo, array $a, array $p): array {
     return [$d, $e];
 }
 
+/* ---------- Guia do motoboy ---------- */
+
+const GUIA_MOTOBOY_PERIODOS = ['M' => 'M (manhã)', 'T' => 'T (tarde)', 'livre' => 'Horário'];
+const GUIA_MOTOBOY_ATALHOS = ['Moldagem', 'Modelo de gesso', 'Componentes do implante', 'Scan bodies', 'Documentos'];
+const GUIA_ENDERECO_CAMPOS = ['endereco' => 160, 'numero' => 20, 'complemento' => 80, 'bairro' => 80, 'cidade' => 80, 'uf' => 2, 'cep' => 9];
+
+/* Destinos possíveis do motoboy: clínica do caso e, se houver, o laboratório do caso, com o endereço do cadastro */
+function guia_motoboy_destinos(array $a): array {
+    $parte = fn(array $r) => ['endereco' => (string)($r['endereco'] ?? ''), 'numero' => (string)($r['numero'] ?? ''), 'complemento' => (string)($r['complemento'] ?? ''),
+        'bairro' => (string)($r['bairro'] ?? ''), 'cidade' => (string)($r['cidade'] ?? ''), 'uf' => (string)($r['uf'] ?? ''), 'cep' => cep_formatado((string)($r['cep'] ?? ''))];
+    $cli = clinica_por_id((int)$a['clinica_id']) ?: [];
+    $tel = guia_telefones_caso($a);
+    $nomeCli = (string)($cli['nome'] ?? '');
+    if (!empty($a['dentista_nome'])) $nomeCli .= ' · ' . $a['dentista_nome'];
+    $end = $parte($cli);
+    // Endereço próprio do atendimento (texto livre) vale para a clínica
+    if (trim((string)$a['endereco']) !== '') $end = ['endereco' => trim((string)$a['endereco'])] + array_fill_keys(array_keys(GUIA_ENDERECO_CAMPOS), '');
+    $d = ['clinica' => ['rotulo' => 'Clínica do caso', 'nome' => $nomeCli, 'telefone' => $tel['clinica'] ?: $tel['dentista']] + $end];
+    if (!empty($a['laboratorio_id']) && ($lab = laboratorio_por_id((int)$a['laboratorio_id'])))
+        $d['laboratorio'] = ['rotulo' => 'Laboratório do caso', 'nome' => $lab['nome'] . (($lab['contato'] ?? '') !== '' ? ' · ' . $lab['contato'] : ''),
+            'telefone' => ($lab['telefone'] ?? '') !== '' ? telefone_formatado($lab['telefone']) : ''] + $parte($lab);
+    $d['outro'] = ['rotulo' => 'Outro', 'nome' => '', 'telefone' => ''] + array_fill_keys(array_keys(GUIA_ENDERECO_CAMPOS), '');
+    return $d;
+}
+
+function guia_motoboy_form_padrao(array $a): array {
+    $c = guia_motoboy_destinos($a)['clinica'];
+    unset($c['rotulo']);
+    return ['visita_tipo' => 'coleta', 'destino' => 'clinica', 'data' => date('Y-m-d'), 'periodo' => (int)date('H') < 12 ? 'M' : 'T', 'horario' => '', 'o_que' => ''] + $c;
+}
+
+/* Valida o formulário do motoboy. Sem paciente e sem valores. Devolve [dados, erros] */
+function guia_motoboy_validar(array $a, array $p): array {
+    $e = [];
+    $txt = fn(string $k, int $max) => texto((string)($p[$k] ?? ''), $max);
+    $tipo = in_array($p['visita_tipo'] ?? '', ['entrega', 'coleta'], true) ? $p['visita_tipo'] : '';
+    if ($tipo === '') $e[] = 'Escolha Entrega ou Coleta.';
+    $destinos = guia_motoboy_destinos($a);
+    $destino = isset($destinos[$p['destino'] ?? '']) ? $p['destino'] : 'clinica';
+    $nome = $txt('nome', 120);
+    if ($nome === '') $e[] = 'Informe o destinatário.';
+    $end = [];
+    foreach (GUIA_ENDERECO_CAMPOS as $k => $max) $end[$k] = $txt($k, $max);
+    $end['uf'] = strtoupper($end['uf']);
+    if ($end['endereco'] === '') $e[] = 'Informe o endereço.';
+    if ($end['uf'] !== '' && !in_array($end['uf'], UFS, true)) $e[] = 'UF inválida.';
+    $cep = so_digitos($end['cep']);
+    if ($cep !== '' && strlen($cep) !== 8) $e[] = 'CEP inválido (8 dígitos).';
+    $end['cep'] = cep_formatado($cep);
+    $data = (string)($p['data'] ?? '');
+    $dt = DateTime::createFromFormat('!Y-m-d', $data);
+    if (!$dt || $dt->format('Y-m-d') !== $data) { $e[] = 'Informe a data da visita.'; $data = ''; }
+    elseif ($data < date('Y-m-d')) $e[] = 'A data da visita não pode ser antes de hoje.';
+    $periodo = isset(GUIA_MOTOBOY_PERIODOS[$p['periodo'] ?? '']) ? $p['periodo'] : 'M';
+    $horario = $txt('horario', 40);
+    if ($periodo === 'livre' && $horario === '') $e[] = 'Informe o horário (opção "Horário").';
+    $oque = texto(str_replace("\r\n", "\n", (string)($p['o_que'] ?? '')), 500);
+    if ($oque === '') $e[] = 'Informe o que levar ou coletar.';
+    $quando = $data !== '' ? GUIA_DIAS[(int)date('w', strtotime($data))] . ', ' . date('d/m/Y', strtotime($data)) : '';
+    $per = $periodo === 'livre' ? $horario : GUIA_MOTOBOY_PERIODOS[$periodo];
+    return [[
+        'caso' => (string)$a['numero'],
+        'visita_tipo' => $tipo === 'entrega' ? 'Entrega' : 'Coleta',
+        'data' => $data, 'periodo' => $periodo, 'horario' => $horario,
+        'visita' => trim($quando . ' · ' . $per, ' ·'),
+        'destino' => $destino, 'destinatario' => $nome, 'telefone' => $txt('telefone', 40),
+        'o_que' => $oque,
+    ] + $end, $e];
+}
+
+function guia_pdf_motoboy(GuiaPDF $p, array $g): void {
+    $d = $g['dados'];
+    $p->rodapeTxt = '';
+    $p->SetAutoPageBreak(false);
+    $gerada = date('d/m/Y H:i', strtotime($g['criado_em']));
+    $cid = implode(' / ', array_filter([$d['cidade'], $d['uf']], 'strlen'));
+    $rua = implode(', ', array_filter([$d['endereco'], $d['numero']], 'strlen'));
+    foreach (['Via GR Scan', 'Via do cliente'] as $i => $via) {
+        $y0 = $i ? 158 : 12;
+        $y = $p->cabecalho('Motoboy: ' . $d['visita_tipo'], $via . ' · gerada em ' . $gerada, (int)$g['id'], (string)$g['codigo'], $y0, 22);
+        $y = $p->secao('Destinatário', $y);
+        $y = $p->campos([['Destinatário', $d['destinatario'], 125], ['Telefone', $d['telefone'] ?: '-', 55]], $y, 15, 10);
+        $y = $p->campos([['Endereço', $rua ?: '-', 90], ['Complemento', $d['complemento'] ?: '-', 90]], $y, 15, 10);
+        $y = $p->campos([['Bairro', $d['bairro'] ?: '-', 60], ['Cidade / UF', $cid ?: '-', 70], ['CEP', $d['cep'] ?: '-', 50]], $y, 15, 10);
+        $y = $p->campos([['Visita', $d['visita'], 125], ['Caso', $d['caso'], 55]], $y + 2, 15, 11);
+        $y = $p->secao($d['visita_tipo'] === 'Entrega' ? 'O que entregar' : 'O que coletar', $y + 3);
+        // O texto cabe até as linhas de assinatura (no máximo 5 linhas na meia folha)
+        $p->SetFont('Helvetica', '', 9.5);
+        $linhas = [];
+        foreach (explode("\n", $p->t($d['o_que'])) as $par) {
+            $l = '';
+            foreach (explode(' ', $par) as $w) {
+                if ($l !== '' && $p->GetStringWidth($l . ' ' . $w) > 178) { $linhas[] = $l; $l = $w; } else $l = $l === '' ? $w : $l . ' ' . $w;
+            }
+            $linhas[] = $l;
+        }
+        if (count($linhas) > 5) { $linhas = array_slice($linhas, 0, 5); $l4 = $linhas[4]; while ($l4 !== '' && $p->GetStringWidth($l4 . ' ...') > 178) $l4 = substr($l4, 0, -1); $linhas[4] = rtrim($l4) . ' ...'; }
+        $p->cor(GUIA_TINTA);
+        foreach ($linhas as $k => $l) { $p->SetXY(15, $y + $k * 4.6); $p->Cell(180, 4.6, $l, 0, 0, 'L'); }
+        $ya = $y0 + 124;
+        $p->assinatura('Recebido / entregue por (nome)', 15, $ya, 70);
+        $p->assinatura('Assinatura', 92, $ya, 58);
+        $p->assinatura('Data e hora', 157, $ya, 38);
+    }
+    $p->cor(GUIA_SUAVE, 'D'); $p->SetLineWidth(0.2);
+    for ($x = 15; $x < 195; $x += 4) $p->Line($x, 148.5, $x + 2, 148.5);
+    $p->SetFillColor(255, 255, 255); $p->Rect(91, 146.5, 28, 4, 'F');
+    $p->SetXY(91, 147); $p->SetFont('Helvetica', '', 6.5); $p->cor(GUIA_SUAVE); $p->Cell(28, 3, $p->t('✂ corte aqui'), 0, 0, 'C');
+}
+
 /* ---------- Gerar, substituir, cancelar ---------- */
 
 /* Grava a guia e o PDF. $ref: ['clinica_id', 'atendimento_id', 'dentista_id']. Devolve [id|null, erro] */

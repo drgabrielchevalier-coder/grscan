@@ -103,7 +103,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
 function painel_fim(): void {
     echo '</main>';
     if (!empty($GLOBALS['__com_menu'])) echo '<footer class="rodape">GR Scan <span>•</span> escaneamento intraoral iTero</footer></div>';
-    echo '<script src="painel.js?v=10"></script></body></html>';
+    echo '<script src="painel.js?v=11"></script></body></html>';
 }
 
 function aviso(string $txt, string $tipo = 'erro'): string {

@@ -84,3 +84,33 @@ afirmar(guia_por_id((int)$g2) !== null, 'lixeira: na lixeira as guias continuam 
 lixeira_apagar((int)$exG, 1);
 afirmar(!guias_do_caso($at2) && guia_por_id((int)$g2) === null && !is_file($arqG2), 'lixeira: apagar de vez remove as guias e os PDFs');
 putenv('GRSCAN_PDF_SEM_COMPRESSAO');
+
+// ---------- Etapa 3: guia do motoboy ----------
+putenv('GRSCAN_PDF_SEM_COMPRESSAO=1');
+[$at3] = atendimento_criar(['clinica_id' => $cid, 'dentista_id' => $did, 'laboratorio_id' => $lid, 'data_hora' => '2026-12-22T14:30', 'paciente_ref' => 'P.Q.R.', 'valor' => '480,00'], 1);
+$at3 = (int)$at3; $A3 = atendimento_por_id($at3);
+$dest = guia_motoboy_destinos($A3);
+afirmar(isset($dest['clinica'], $dest['laboratorio'], $dest['outro']) && str_contains($dest['clinica']['nome'], 'Dr. Rafael Teixeira') && str_starts_with($dest['laboratorio']['nome'], 'Lab Exemplo'), 'motoboy: destinos clínica (com o dentista), laboratório do caso e outro', $dest);
+$fm = guia_motoboy_form_padrao($A3);
+afirmar($fm['destino'] === 'clinica' && $fm['data'] === date('Y-m-d') && $fm['o_que'] === '', 'motoboy: formulário começa na clínica, hoje, texto vazio', $fm);
+[$x, $e] = guia_gerar_do_caso('motoboy', $at3, ['destino' => 'clinica', 'nome' => '', 'endereco' => '', 'data' => date('Y-m-d', strtotime('-1 day')), 'periodo' => 'livre', 'uf' => 'XX', 'cep' => '123'], 1);
+afirmar(!$x && count($e) === 8, 'motoboy: obrigatórios, data passada, horário, UF e CEP recusados', $e);
+$lab = $dest['laboratorio'];
+$pm = ['visita_tipo' => 'coleta', 'destino' => 'laboratorio', 'nome' => 'Lab Exemplo · Sr. Paulo', 'telefone' => '(21) 3333-4444', 'endereco' => 'Rua da Assembleia', 'numero' => '10',
+    'complemento' => 'Sala 1201', 'bairro' => 'Centro', 'cidade' => 'Rio de Janeiro', 'uf' => 'rj', 'cep' => '20011000', 'data' => '2099-03-04', 'periodo' => 'T', 'horario' => '',
+    'o_que' => "Coletar a moldagem de transferência e o modelo de estudo.\nEntregar no laboratório até 18h."];
+[$gm, $e] = guia_gerar_do_caso('motoboy', $at3, $pm, 1);
+$GM = guia_por_id((int)$gm); $pdfm = file_get_contents(guia_caminho($GM));
+afirmar($gm && !$e && $GM['dados']['visita_tipo'] === 'Coleta' && $GM['dados']['visita'] === 'Quarta, 04/03/2099 · T (tarde)' && $GM['dados']['uf'] === 'RJ' && $GM['dados']['cep'] === '20011-000', 'motoboy: guia gerada com visita, período, UF e CEP formatados', $e);
+afirmar(substr_count($pdfm, 'Via GR Scan') === 1 && substr_count($pdfm, 'Via do cliente') === 1 && substr_count($pdfm, $GM['codigo']) >= 2 && str_contains($pdfm, 'corte aqui') && str_contains($pdfm, 'Sala 1201') && str_contains($pdfm, 'O QUE COLETAR'), 'motoboy: PDF com as 2 vias, código nas duas, linha de corte e endereço');
+afirmar(!str_contains($pdfm, 'P.Q.R.') && !str_contains($pdfm, 'R$') && !isset($GM['dados']['paciente']) && !isset($GM['dados']['valor']), 'motoboy: sem paciente e sem valores (LGPD)');
+afirmar(preg_match_all('/\/Type \/Page\b/', $pdfm) === 1, 'motoboy: as 2 vias cabem numa folha só');
+[$gm2] = guia_gerar_do_caso('motoboy', $at3, ['visita_tipo' => 'entrega', 'periodo' => 'livre', 'horario' => 'até 16h', 'o_que' => str_repeat('Componentes do implante; ', 40)] + $pm, 1);
+$GM2 = guia_por_id((int)$gm2); $pdfm2 = file_get_contents(guia_caminho($GM2));
+afirmar($gm2 && $GM2['dados']['visita'] === 'Quarta, 04/03/2099 · até 16h' && str_contains($pdfm2, 'O QUE ENTREGAR') && preg_match_all('/\/Type \/Page\b/', $pdfm2) === 1 && guia_por_id((int)$gm)['situacao'] === 'valida', 'motoboy: horário livre, texto longo cabe na meia folha, guias do motoboy não se substituem');
+[$gm3] = guia_gerar_do_caso('motoboy', $at3, ['o_que' => implode("\n", array_map(fn($i) => "Item $i", range(1, 9)))] + $pm, 1);
+$pdfm3 = file_get_contents(guia_caminho(guia_por_id((int)$gm3)));
+afirmar(str_contains($pdfm3, '(Item 5 ...)') && !str_contains($pdfm3, 'Item 6') && preg_match_all('/\/Type \/Page\b/', $pdfm3) === 1, 'motoboy: mais de 5 linhas param na 5ª com reticências');
+$st = 'cancelado'; db()->prepare('UPDATE atendimentos SET status = ? WHERE id = ?')->execute([$st, $at3]);
+afirmar(guia_gerar_do_caso('motoboy', $at3, $pm, 1)[0] === null, 'motoboy: caso cancelado não gera guia');
+putenv('GRSCAN_PDF_SEM_COMPRESSAO');

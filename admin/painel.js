@@ -335,3 +335,26 @@ document.querySelectorAll("[data-copiar]").forEach(function (b) {
     });
   });
 })();
+
+/* Guia do motoboy: trocar o destino preenche nome, telefone e endereço do cadastro; atalhos entram no texto */
+(function () {
+  var f = document.querySelector("form[data-guia-form=motoboy]");
+  if (!f) return;
+  var destinos = {}; try { destinos = JSON.parse(f.getAttribute("data-destinos") || "{}"); } catch (e) {}
+  var sel = document.getElementById("gm-destino");
+  if (sel) sel.addEventListener("change", function () {
+    var d = destinos[sel.value]; if (!d) return;
+    ["nome", "telefone", "cep", "endereco", "numero", "complemento", "bairro", "cidade", "uf"].forEach(function (k) {
+      var el = document.getElementById("gm-" + k); if (el) el.value = d[k] || "";
+    });
+    var st = document.getElementById("gm-cep-status"); if (st) st.textContent = "";
+  });
+  var txt = document.getElementById("gm-oque");
+  f.querySelectorAll("[data-atalho]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var v = txt.value.replace(/\s+$/, ""), x = b.getAttribute("data-atalho");
+      txt.value = v ? v + (/[.;,]$/.test(v) ? " " : "; ") + x : x;
+      txt.focus();
+    });
+  });
+})();

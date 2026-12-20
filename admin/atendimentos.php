@@ -222,7 +222,7 @@ function cartao_cobranca(array $a): void {
 function cartao_guias(array $a, ?array $erroGuia): void {
     $lista = guias_do_caso((int)$a['id']);
     $destaque = (int)($_GET['guia'] ?? 0);
-    $tipos = array_filter(['agendamento', 'realizado'], fn($t) => guia_tipo_permitido($t, $a)); ?>
+    $tipos = array_filter(['agendamento', 'realizado', 'motoboy'], fn($t) => guia_tipo_permitido($t, $a)); ?>
 <section class="cartao" id="guias">
   <h2>Guias e comprovantes</h2>
   <?php if ($lista): ?><div class="tabela-wrap"><table class="tabela" id="guias-lista">
@@ -280,6 +280,38 @@ function form_guia_caso(string $t, array $a, bool $usarPost): void {
       <?php if ($t === 'realizado'): ?><label class="largo">Situação da cobrança<input name="cobranca" id="<?= $p ?>-cobranca" maxlength="80" value="<?= h($v('cobranca')) ?>"></label><?php endif; ?>
       <?php if ($t === 'agendamento'): ?><label class="largo">Aviso no fim da guia<textarea name="aviso" id="<?= $p ?>-aviso" rows="3" maxlength="600"><?= h($v('aviso')) ?></textarea></label><?php endif; ?>
       <div class="acoes largo"><button type="submit" class="btn btn--gold" id="<?= $p ?>-gerar">Gerar PDF</button></div>
+    </form>
+<?php }
+
+/* Formulário da guia do motoboy: destino (clínica, laboratório ou outro), endereço em partes, data, período e o que levar/coletar */
+function form_guia_motoboy(array $a, bool $usarPost): void {
+    $f = guia_motoboy_form_padrao($a);
+    $destinos = guia_motoboy_destinos($a);
+    $v = fn(string $k) => $usarPost ? (string)($_POST[$k] ?? '') : (string)($f[$k] ?? '');
+    $json = [];
+    foreach ($destinos as $k => $d) { unset($d['rotulo']); $json[$k] = $d; } ?>
+    <form method="post" class="form form--grade" data-guia-form="motoboy" data-destinos="<?= h(json_encode($json, JSON_UNESCAPED_UNICODE)) ?>"><?= csrf_campo() ?><input type="hidden" name="acao" value="guia_gerar"><input type="hidden" name="tipo" value="motoboy">
+      <p class="dica largo">Folha A4 com 2 vias (GR Scan e cliente). Sem paciente e sem valores.</p>
+      <fieldset class="opcoes"><legend>Visita</legend><?php foreach (['coleta' => 'Coleta', 'entrega' => 'Entrega'] as $k => $r): ?>
+        <label class="check"><input type="radio" name="visita_tipo" value="<?= $k ?>" id="gm-<?= $k ?>"<?= $v('visita_tipo') === $k ? ' checked' : '' ?> required> <?= $r ?></label><?php endforeach; ?></fieldset>
+      <label>Destino<select name="destino" id="gm-destino"><?php foreach ($destinos as $k => $d): ?>
+        <option value="<?= $k ?>"<?= $v('destino') === $k ? ' selected' : '' ?>><?= h($d['rotulo']) ?></option><?php endforeach; ?></select></label>
+      <label class="largo">Destinatário<input name="nome" id="gm-nome" maxlength="120" required value="<?= h($v('nome')) ?>"></label>
+      <label>Telefone<input name="telefone" id="gm-telefone" maxlength="40" inputmode="tel" value="<?= h($v('telefone')) ?>"></label>
+      <label>CEP<input name="cep" id="gm-cep" data-cep="gm" maxlength="9" inputmode="numeric" value="<?= h($v('cep')) ?>"><small class="dica" id="gm-cep-status"></small></label>
+      <label class="largo">Endereço (rua)<input name="endereco" id="gm-endereco" maxlength="160" required value="<?= h($v('endereco')) ?>"></label>
+      <label>Número<input name="numero" id="gm-numero" maxlength="20" value="<?= h($v('numero')) ?>"></label>
+      <label>Complemento<input name="complemento" id="gm-complemento" maxlength="80" value="<?= h($v('complemento')) ?>"></label>
+      <label>Bairro<input name="bairro" id="gm-bairro" maxlength="80" value="<?= h($v('bairro')) ?>"></label>
+      <label>Cidade<input name="cidade" id="gm-cidade" maxlength="80" value="<?= h($v('cidade')) ?>"></label>
+      <label>UF<select name="uf" id="gm-uf"><option value="">—</option><?php foreach (UFS as $u): ?><option<?= $v('uf') === $u ? ' selected' : '' ?>><?= $u ?></option><?php endforeach; ?></select></label>
+      <label>Data<input type="date" name="data" id="gm-data" required min="<?= date('Y-m-d') ?>" value="<?= h($v('data')) ?>"></label>
+      <label>Período<select name="periodo" id="gm-periodo"><?php foreach (GUIA_MOTOBOY_PERIODOS as $k => $r): ?>
+        <option value="<?= $k ?>"<?= $v('periodo') === $k ? ' selected' : '' ?>><?= h($k === 'livre' ? 'Horário (digitar)' : $r) ?></option><?php endforeach; ?></select></label>
+      <label>Horário<input name="horario" id="gm-horario" maxlength="40" placeholder="ex.: até 16h" value="<?= h($v('horario')) ?>"></label>
+      <label class="largo">O que levar ou coletar<textarea name="o_que" id="gm-oque" rows="3" maxlength="500" required><?= h($v('o_que')) ?></textarea></label>
+      <p class="largo atalhos" id="gm-atalhos"><?php foreach (GUIA_MOTOBOY_ATALHOS as $x): ?><button type="button" class="btn btn--line btn--sm" data-atalho="<?= h($x) ?>">+ <?= h($x) ?></button> <?php endforeach; ?></p>
+      <div class="acoes largo"><button type="submit" class="btn btn--gold" id="gm-gerar">Gerar PDF</button></div>
     </form>
 <?php }
 

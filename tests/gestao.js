@@ -148,6 +148,28 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     p.once("dialog", (d) => d.accept());
     await p.click("#guias-lista tr.destaque [data-guia-cancelar]"); await p.waitForURL(/ok=guia_cancelada/);
     ok("guias: cancelar", (await p.locator("#guias-lista tbody tr").first().textContent()).includes("Cancelada"));
+    // ---------- Guias: motoboy ----------
+    await p.click("#guia-motoboy");
+    ok("motoboy: começa na clínica do caso, hoje", (await p.inputValue("#gm-destino")) === "clinica" && (await p.inputValue("#gm-nome")).includes("Dra. Ana") && (await p.inputValue("#gm-data")) === diaMais(0));
+    await p.selectOption("#gm-destino", "laboratorio");
+    ok("motoboy: escolher o laboratório preenche nome e endereço do cadastro", (await p.inputValue("#gm-nome")).startsWith("Lab Prótese RJ") && (await p.inputValue("#gm-endereco")) === "Avenida das Américas" && (await p.inputValue("#gm-numero")) === "3500" && (await p.inputValue("#gm-cep")) === "22640-102");
+    await p.selectOption("#gm-destino", "outro");
+    ok("motoboy: \"outro\" limpa para digitar", (await p.inputValue("#gm-nome")) === "" && (await p.inputValue("#gm-endereco")) === "");
+    await p.route("**/consulta.php?cep=*", (r) => r.fulfill({ json: { ok: true, endereco: "Rua da Assembleia", bairro: "Centro", cidade: "Rio de Janeiro", uf: "RJ", fonte: "teste" } }));
+    await p.fill("#gm-cep", "20011000");
+    await p.waitForFunction(() => document.getElementById("gm-bairro").value === "Centro");
+    await p.unroute("**/consulta.php?cep=*");
+    ok("motoboy: CEP preenche o endereço", (await p.inputValue("#gm-endereco")) === "Rua da Assembleia" && (await p.inputValue("#gm-uf")) === "RJ");
+    await p.fill("#gm-nome", "Protético Paulo"); await p.fill("#gm-numero", "10");
+    await p.click("[data-atalho='Moldagem']"); await p.click("[data-atalho='Scan bodies']");
+    ok("motoboy: atalhos entram no texto", (await p.inputValue("#gm-oque")) === "Moldagem; Scan bodies");
+    await p.check("#gm-entrega"); await p.selectOption("#gm-periodo", "T");
+    if (SHOTS) await p.locator("#guia-form-motoboy").screenshot({ path: path.join(SHOTS, "gestao-guia-motoboy.png") });
+    await p.click("#gm-gerar"); await p.waitForURL(/ok=guia/);
+    ok("motoboy: guia gerada com Entrega e período", (await p.textContent("#guias-lista tr.destaque")).includes("Guia do motoboy") && (await p.textContent("#guias-lista tr.destaque")).includes("Entrega ·") && (await p.textContent("#guias-lista tr.destaque")).includes("T (tarde)"));
+    const gmId = await p.getAttribute("#guias-lista tr.destaque", "data-guia");
+    const rm = await p.request.get(BASE + "/admin/atendimentos.php?guia_pdf=" + gmId);
+    ok("motoboy: PDF abre", rm.status() === 200 && /guia-motoboy-\d{6}-gr-scan\.pdf/.test(rm.headers()["content-disposition"]));
     ok("status: confirmado → realizado", (await p.textContent("h1")).includes("Realizado"));
     ok("status: realizado não oferece cancelar (transição inválida sem botão)", (await p.locator("[data-status=cancelado]").count()) === 0);
     ok("linha do tempo: 3 eventos", (await p.locator(".linha-tempo li").count()) === 3);
