@@ -230,11 +230,21 @@ async function codigo(seg) {
     ok("master: administrador comum recebe 403 em Preços", r.status() === 403);
     r = await p.goto(BASE + "/admin/administradores.php");
     ok("master: administrador comum recebe 403 em Administradores", r.status() === 403);
+    r = await p.goto(BASE + "/admin/guias-config.php");
+    ok("master: administrador comum recebe 403 em Sistema → Guias", r.status() === 403);
     await p.click("button.sair"); await p.waitForURL(/entrar\.php/);
     await p.fill("[name=email]", EMAIL); await p.fill("[name=senha]", SENHA); await p.click("button[type=submit]");
     await p.waitForSelector("[name=codigo]");
     await p.fill("[name=codigo]", await codigo(segredo)); await p.click("button[type=submit]");
     await p.waitForURL(/admin\/(index\.php)?$/);
+    // ---------- Sistema → Guias (dados da GR Scan nas guias) ----------
+    await p.goto(BASE + "/admin/guias-config.php");
+    ok("guias: menu Sistema → Guias para o master", (await p.locator('.sidebar a[href="guias-config.php"]').count()) === 1);
+    await p.fill("#gc-documento", "12.345.678/0001-90"); await p.fill("#gc-aviso", "Remarcações: (21) 99211-4630.");
+    await p.click("#gc-salvar"); await p.waitForURL(/guias-config\.php\?ok=1/);
+    ok("guias: dados salvos", (await p.inputValue("#gc-documento")) === "12.345.678/0001-90" && (await p.inputValue("#gc-aviso")).includes("Remarcações"));
+    r = await p.request.get(BASE + "/admin/guias-config.php?previa=1");
+    ok("guias: prévia em PDF", r.status() === 200 && (await r.body()).subarray(0, 5).toString() === "%PDF-" && r.headers()["content-type"] === "application/pdf");
     await p.goto(BASE + "/admin/administradores.php");
     p.once("dialog", (d) => d.accept());
     await p.click(`tr:has-text("${EMAIL2}") button >> text=Desativar`);

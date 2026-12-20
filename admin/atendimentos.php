@@ -75,6 +75,8 @@ function form_atendimento(string $acao, array $a, array $itens, bool $usarPost, 
     <label>Data e hora<input type="datetime-local" name="data_hora" required value="<?= h($dh) ?>"></label>
     <label>Paciente (só iniciais ou primeiro nome, LGPD)<input name="paciente_ref" required maxlength="30" placeholder="ex.: J.C.H. ou José C." value="<?= h($v('paciente_ref')) ?>"></label>
     <label>Valor (R$)<input name="valor" inputmode="decimal" maxlength="15" placeholder="385,00" value="<?= h($valor) ?>"></label>
+    <label>Descrição do valor (nas guias)<input name="valor_descricao" id="valor-descricao" maxlength="160" placeholder="<?= h(!empty($a['id']) ? atendimento_valor_descricao(['valor_descricao' => ''] + $a, $itens) : 'Escaneamento (N elementos) + deslocamento') ?>" value="<?= h($v('valor_descricao')) ?>">
+      <small class="dica">Vazio: o sistema escreve sozinho, como no exemplo.</small></label>
     <label>Laboratório que recebe os arquivos<select name="laboratorio_id"><option value="">—</option>
       <?php foreach ($labs as $l): ?><option value="<?= (int)$l['id'] ?>"<?= (string)$v('laboratorio_id') === (string)$l['id'] ? ' selected' : '' ?>><?= h($l['nome']) ?></option><?php endforeach; ?></select></label>
     <label class="largo">Endereço do atendimento (se diferente do cadastro da clínica)<input name="endereco" maxlength="240" value="<?= h($v('endereco')) ?>"></label>

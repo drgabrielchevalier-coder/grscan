@@ -462,6 +462,17 @@ function db_migrar_gestao(PDO $pdo): void {
     // Laboratórios: endereço
     $cols = db_colunas($pdo, 'laboratorios');
     if (!in_array('endereco', $cols, true)) db_coluna_garantir($pdo, 'laboratorios', 'endereco', "TEXT NOT NULL DEFAULT ''");
+    // Laboratórios: endereço em partes (guia do motoboy) e contato
+    foreach (['cep', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'contato'] as $col)
+        if (!in_array($col, $cols, true)) db_coluna_garantir($pdo, 'laboratorios', $col, "TEXT NOT NULL DEFAULT ''");
+    // Atendimentos: descrição do valor nas guias (vazio = gerada sozinha)
+    if (!in_array('valor_descricao', db_colunas($pdo, 'atendimentos'), true)) db_coluna_garantir($pdo, 'atendimentos', 'valor_descricao', "TEXT NOT NULL DEFAULT ''");
+    // Guias: dados da GR Scan e textos fixos (uma linha só; sem linha = valores-padrão)
+    db_ddl($pdo, "CREATE TABLE IF NOT EXISTS guias_config (
+        id INTEGER PRIMARY KEY,
+        empresa TEXT NOT NULL DEFAULT '', descricao TEXT NOT NULL DEFAULT '', telefone TEXT NOT NULL DEFAULT '', site TEXT NOT NULL DEFAULT '',
+        documento TEXT NOT NULL DEFAULT '', endereco TEXT NOT NULL DEFAULT '', aviso_agendamento TEXT NOT NULL DEFAULT '', texto_recebimento TEXT NOT NULL DEFAULT '',
+        atualizado_em TEXT NOT NULL DEFAULT '')");
     db_sementes($pdo);
     // Lixeira: cada item excluído guarda quando e em qual exclusão (para restaurar tudo que saiu junto)
     foreach (['orcamentos', 'atendimentos', 'clinicas', 'dentistas', 'laboratorios'] as $t) {

@@ -92,6 +92,16 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     await p.goto(BASE + "/admin/laboratorios.php");
     await p.fill("[name=nome]", "Lab Prótese RJ"); await p.click("button >> text=Cadastrar laboratório");
     ok("laboratório: cadastrado", (await p.textContent("table")).includes("Lab Prótese RJ"));
+    // endereço em partes, com a busca do CEP (resposta do servidor simulada aqui)
+    await p.route("**/consulta.php?cep=*", (r) => r.fulfill({ json: { ok: true, endereco: "Avenida das Américas", bairro: "Barra da Tijuca", cidade: "Rio de Janeiro", uf: "RJ", fonte: "teste" } }));
+    await p.click("text=Lab Prótese RJ");
+    await p.fill("#lab-contato", "Ana (recepção)"); await p.fill("#lab-cep", "22640102");
+    await p.waitForFunction(() => document.getElementById("lab-bairro").value === "Barra da Tijuca");
+    ok("laboratório: CEP preenche rua, bairro, cidade e UF", (await p.inputValue("#lab-endereco")) === "Avenida das Américas" && (await p.inputValue("#lab-uf")) === "RJ" && (await p.inputValue("#lab-cep")) === "22640-102");
+    await p.fill("#lab-numero", "3500"); await p.fill("#lab-complemento", "Sala 310");
+    await p.click("button >> text=Salvar");
+    ok("laboratório: endereço completo na lista", (await p.textContent("table")).includes("Avenida das Américas, 3500, Sala 310 · Barra da Tijuca · Rio de Janeiro/RJ · CEP 22640-102"));
+    await p.unroute("**/consulta.php?cep=*");
 
     // ---------- Atendimento ----------
     const amanha = diaMais(1);

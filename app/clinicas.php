@@ -59,6 +59,14 @@ function regioes_ids(): array {
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
+/* Endereço numa linha: "Rua, nº, complemento · bairro · cidade/UF · CEP 00000-000" (campos vazios somem) */
+function endereco_linha(array $r): string {
+    $rua = implode(', ', array_filter([trim((string)($r['endereco'] ?? '')), trim((string)($r['numero'] ?? '')), trim((string)($r['complemento'] ?? ''))], 'strlen'));
+    $cid = implode('/', array_filter([trim((string)($r['cidade'] ?? '')), trim((string)($r['uf'] ?? ''))], 'strlen'));
+    $cep = so_digitos((string)($r['cep'] ?? ''));
+    return implode(' · ', array_filter([$rua, trim((string)($r['bairro'] ?? '')), $cid, $cep !== '' ? 'CEP ' . cep_formatado($cep) : ''], 'strlen'));
+}
+
 function cep_formatado(string $c): string { $c = so_digitos($c); return strlen($c) === 8 ? substr($c, 0, 5) . '-' . substr($c, 5) : $c; }
 
 /* O que falta no cadastro para emitir a nota fiscal (vazio = completo) */
@@ -205,17 +213,22 @@ function dentistas_da_clinica(int $clinicaId, bool $soAtivos = false): array {
 /* ---------- Laboratórios (recebem os arquivos) ---------- */
 function laboratorio_salvar(array $d, ?int $id, int $adminId): array {
     $x = ['nome' => texto($d['nome'] ?? '', 120), 'telefone' => telefone_normalizar($d['telefone'] ?? ''), 'email' => texto($d['email'] ?? '', 160),
-        'endereco' => texto($d['endereco'] ?? '', 240), 'obs' => texto($d['obs'] ?? '', 1000)];
+        'endereco' => texto($d['endereco'] ?? '', 240), 'obs' => texto($d['obs'] ?? '', 1000),
+        'cep' => so_digitos($d['cep'] ?? ''), 'numero' => texto($d['numero'] ?? '', 20), 'complemento' => texto($d['complemento'] ?? '', 80),
+        'bairro' => texto($d['bairro'] ?? '', 80), 'cidade' => texto($d['cidade'] ?? '', 80), 'uf' => mb_strtoupper(texto($d['uf'] ?? '', 2)),
+        'contato' => texto($d['contato'] ?? '', 120)];
     $e = [];
     if ($x['nome'] === '') $e[] = 'Informe o nome do laboratório.';
+    if ($x['cep'] !== '' && strlen($x['cep']) !== 8) $e[] = 'CEP do laboratório inválido: são 8 dígitos.';
+    if ($x['uf'] !== '' && !in_array($x['uf'], UFS, true)) $e[] = 'UF do laboratório inválida.';
     if ($x['telefone'] === null) $e[] = 'Telefone do laboratório inválido.';
     if ($x['email'] !== '' && !filter_var($x['email'], FILTER_VALIDATE_EMAIL)) $e[] = 'E-mail do laboratório inválido.';
     if ($e) return [null, $e];
     if ($id) {
-        db()->prepare('UPDATE laboratorios SET nome = ?, telefone = ?, email = ?, endereco = ?, obs = ? WHERE id = ?')->execute([...array_values($x), $id]);
+        db()->prepare('UPDATE laboratorios SET ' . implode(' = ?, ', array_keys($x)) . ' = ? WHERE id = ?')->execute([...array_values($x), $id]);
         auditar($adminId, 'laboratorio_editado', ['id' => $id]);
     } else {
-        db()->prepare('INSERT INTO laboratorios (nome, telefone, email, endereco, obs) VALUES (?, ?, ?, ?, ?)')->execute(array_values($x));
+        db()->prepare('INSERT INTO laboratorios (' . implode(', ', array_keys($x)) . ') VALUES (' . implode(', ', array_fill(0, count($x), '?')) . ')')->execute(array_values($x));
         $id = (int)db()->lastInsertId();
         auditar($adminId, 'laboratorio_criado', ['id' => $id]);
     }
