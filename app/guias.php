@@ -5,6 +5,8 @@
    ============================================================ */
 declare(strict_types=1);
 require_once __DIR__ . '/atendimentos.php';
+require_once __DIR__ . '/arquivos.php';
+require_once __DIR__ . '/asaas.php';
 require_once __DIR__ . '/guias-pdf.php';
 
 /* ---------- Sistema → Guias: dados da GR Scan e textos fixos ---------- */
@@ -31,4 +33,305 @@ function guias_config_salvar(array $d, int $adminId): array {
     else db()->prepare('INSERT INTO guias_config (id, ' . implode(', ', $cols) . ', atualizado_em) VALUES (1, ' . str_repeat('?, ', count($cols)) . '?)')->execute([...array_values($x), agora()]);
     auditar($adminId, 'guias_config', ['campos' => array_keys(array_filter($x, 'strlen'))]);
     return [];
+}
+
+/* ---------- Tipos, código e leitura ---------- */
+
+const GUIA_TIPOS = ['agendamento' => 'Comprovante de agendamento', 'realizado' => 'Comprovante de escaneamento', 'motoboy' => 'Guia do motoboy', 'extrato' => 'Extrato do período'];
+const GUIA_SITUACOES = ['valida' => 'Válida', 'substituida' => 'Substituída', 'cancelada' => 'Cancelada'];
+const GUIA_STATUS_AGENDAMENTO = ['agendado', 'confirmado'];
+const GUIA_STATUS_REALIZADO = ['realizado', 'arquivos_enviados', 'faturado', 'pago'];
+const GUIA_FORMATOS = ['STL', 'PLY', 'OBJ', 'ZIP', 'PDF'];
+const GUIA_DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const GUIA_CODIGO_ALFABETO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+function guia_codigo(): string {
+    do {
+        $c = 'GR';
+        for ($i = 0; $i < 10; $i++) $c .= GUIA_CODIGO_ALFABETO[random_int(0, strlen(GUIA_CODIGO_ALFABETO) - 1)];
+        $st = db()->prepare('SELECT COUNT(*) FROM guias WHERE codigo = ?'); $st->execute([$c]);
+    } while ((int)$st->fetchColumn());
+    return $c;
+}
+
+/* Código digitado ou lido do QR (link inteiro, minúsculas, espaços): devolve "GR…" ou '' */
+function guia_codigo_normalizar(string $raw): string {
+    $v = trim(rawurldecode($raw));
+    if (preg_match('/[?&]c=([A-Za-z0-9]+)/', $v, $m)) $v = $m[1];
+    $v = strtoupper(preg_replace('/[\s-]+/', '', $v));
+    return preg_match('/^GR[' . GUIA_CODIGO_ALFABETO . ']{10}$/', $v) ? $v : '';
+}
+
+function guia_por_id(int $id): ?array {
+    $st = db()->prepare('SELECT g.*, c.nome AS clinica_nome, a.numero AS atendimento_numero, ad.nome AS admin_nome FROM guias g
+        JOIN clinicas c ON c.id = g.clinica_id LEFT JOIN atendimentos a ON a.id = g.atendimento_id LEFT JOIN admins ad ON ad.id = g.criado_por WHERE g.id = ?');
+    $st->execute([$id]);
+    $g = $st->fetch();
+    if (!$g) return null;
+    $g['dados'] = json_decode((string)$g['dados_json'], true) ?: [];
+    return $g;
+}
+
+function guia_por_codigo(string $codigo): ?array {
+    $c = guia_codigo_normalizar($codigo);
+    if ($c === '') return null;
+    $st = db()->prepare('SELECT id FROM guias WHERE codigo = ?'); $st->execute([$c]);
+    $id = $st->fetchColumn();
+    return $id ? guia_por_id((int)$id) : null;
+}
+
+function guias_do_caso(int $atendimentoId): array {
+    $st = db()->prepare('SELECT g.*, ad.nome AS admin_nome FROM guias g LEFT JOIN admins ad ON ad.id = g.criado_por WHERE g.atendimento_id = ? ORDER BY g.id DESC');
+    $st->execute([$atendimentoId]);
+    return $st->fetchAll();
+}
+
+function guias_da_clinica(int $clinicaId, string $tipo = ''): array {
+    $st = db()->prepare('SELECT g.*, ad.nome AS admin_nome FROM guias g LEFT JOIN admins ad ON ad.id = g.criado_por WHERE g.clinica_id = ?' . ($tipo !== '' ? ' AND g.tipo = ?' : '') . ' ORDER BY g.id DESC');
+    $st->execute($tipo !== '' ? [$clinicaId, $tipo] : [$clinicaId]);
+    return $st->fetchAll();
+}
+
+function guia_caminho(array $g): ?string {
+    if ($g['arquivo'] === '' || str_contains($g['arquivo'], '..')) return null;
+    $p = pasta_dados() . '/guias/' . $g['arquivo'];
+    return is_file($p) ? $p : null;
+}
+
+function guia_nome_arquivo(array $g): string {
+    $rot = ['agendamento' => 'comprovante-agendamento', 'realizado' => 'comprovante-escaneamento', 'motoboy' => 'guia-motoboy', 'extrato' => 'extrato'][$g['tipo']] ?? 'guia';
+    return $rot . '-' . guia_numero_fmt((int)$g['id']) . '-gr-scan.pdf';
+}
+
+/* Pode gerar este tipo para o caso? */
+function guia_tipo_permitido(string $tipo, array $a): bool {
+    if ($tipo === 'agendamento') return in_array($a['status'], GUIA_STATUS_AGENDAMENTO, true);
+    if ($tipo === 'realizado') return in_array($a['status'], GUIA_STATUS_REALIZADO, true);
+    if ($tipo === 'motoboy') return $a['status'] !== 'cancelado';
+    return false;
+}
+
+/* ---------- Dados do caso (o que o formulário traz preenchido) ---------- */
+
+function guia_brl(int $c): string { return 'R$ ' . number_format($c / 100, 2, ',', '.'); }
+
+function guia_quando(string $dataHora, bool $comHora = true): string {
+    $t = strtotime($dataHora);
+    if (!$t) return '';
+    return GUIA_DIAS[(int)date('w', $t)] . ', ' . date('d/m/Y', $t) . ($comHora ? ' às ' . date('H:i', $t) : '');
+}
+
+function guia_itens_caso(array $itens): array {
+    return array_map(fn($it) => [
+        'dente' => (string)$it['dente'],
+        'implante' => implode(' ', array_filter([trim((string)$it['marca_implante']), trim((string)$it['conexao']), trim((string)$it['plataforma'])], 'strlen')),
+        'scan_body' => (string)$it['scan_body'], 'tibase' => (string)$it['tibase'],
+    ], $itens);
+}
+
+/* Quando o caso foi realizado e quando os arquivos foram enviados (pela linha do tempo e pelos links) */
+function guia_datas_caso(int $atendimentoId): array {
+    $st = db()->prepare("SELECT para_status, MIN(criado_em) AS em FROM atendimento_eventos WHERE atendimento_id = ? AND para_status IN ('realizado', 'arquivos_enviados') GROUP BY para_status");
+    $st->execute([$atendimentoId]);
+    $ev = array_column($st->fetchAll(), 'em', 'para_status');
+    $st = db()->prepare('SELECT MIN(criado_em) FROM links_download WHERE atendimento_id = ?'); $st->execute([$atendimentoId]);
+    $link = $st->fetchColumn() ?: null;
+    return ['realizado' => $ev['realizado'] ?? null, 'arquivos' => $ev['arquivos_enviados'] ?? $link];
+}
+
+function guia_formatos_caso(int $atendimentoId): array {
+    $f = [];
+    foreach (arquivos_do_atendimento($atendimentoId) as $a) { $e = strtoupper(arquivo_extensao($a['nome'])); if (in_array($e, GUIA_FORMATOS, true)) $f[$e] = true; }
+    return array_keys($f);
+}
+
+/* Situação da cobrança do caso em texto ("Paga em 09/12/2026", "Em aberto · vence 05/01/2027") */
+function guia_situacao_cobranca(int $atendimentoId): string {
+    $l = array_values(array_filter(cobrancas_listar(['atendimento' => $atendimentoId]), fn($c) => $c['status'] !== 'DELETED'));
+    if (!$l) return 'Ainda não cobrado';
+    $c = $l[0];
+    if (in_array($c['status'], ASAAS_PAGOS, true)) return 'Paga' . ($c['pago_em'] ? ' em ' . date('d/m/Y', strtotime($c['pago_em'])) : '');
+    if ($c['status'] === 'OVERDUE') return 'Vencida em ' . date('d/m/Y', strtotime($c['vencimento']));
+    if (in_array($c['status'], ASAAS_ABERTOS, true)) return 'Em aberto · vence ' . date('d/m/Y', strtotime($c['vencimento']));
+    return ASAAS_STATUS[$c['status']] ?? $c['status'];
+}
+
+function guia_telefones_caso(array $a): array {
+    $cli = clinica_por_id((int)$a['clinica_id']);
+    $den = null;
+    if ($a['dentista_id']) { $st = db()->prepare('SELECT * FROM dentistas WHERE id = ?'); $st->execute([(int)$a['dentista_id']]); $den = $st->fetch() ?: null; }
+    return ['clinica' => $cli && $cli['telefone'] !== '' ? telefone_formatado($cli['telefone']) : '', 'dentista' => $den && $den['telefone'] !== '' ? telefone_formatado($den['telefone']) : ''];
+}
+
+/* Valores iniciais do formulário de cada guia do caso */
+function guia_form_padrao(string $tipo, array $a): array {
+    $cli = clinica_por_id((int)$a['clinica_id']);
+    $tel = guia_telefones_caso($a);
+    $cfg = guias_config();
+    $datas = guia_datas_caso((int)$a['id']);
+    $dt = fn(?string $x) => $x ? str_replace(' ', 'T', substr($x, 0, 16)) : '';
+    $f = [
+        'data_hora' => $dt($a['data_hora']),
+        'endereco' => trim((string)$a['endereco']) !== '' ? trim((string)$a['endereco']) : ($cli ? endereco_linha($cli) : ''),
+        'telefone_de' => $tel['dentista'] !== '' ? 'dentista' : 'clinica', 'telefone_outro' => '',
+        'mostrar_paciente' => '1', 'paciente' => (string)$a['paciente_ref'],
+        'obs' => (string)$a['obs'],
+        'mostrar_valores' => '1',
+        'valor' => $a['valor_centavos'] !== null ? number_format((int)$a['valor_centavos'] / 100, 2, ',', '.') : '',
+        'valor_descricao' => atendimento_valor_descricao($a),
+    ];
+    if ($tipo === 'agendamento') $f['aviso'] = $cfg['aviso_agendamento'];
+    if ($tipo === 'realizado') $f += [
+        'realizado_em' => $dt($datas['realizado'] ?? $a['data_hora']),
+        'arquivos_em' => $dt($datas['arquivos']),
+        'formatos' => guia_formatos_caso((int)$a['id']) ?: ['STL'],
+        'laboratorio' => (string)($a['laboratorio_nome'] ?? ''),
+        'cobranca' => guia_situacao_cobranca((int)$a['id']),
+    ];
+    return $f;
+}
+
+/* Valida o formulário e monta a cópia dos dados que vai para a guia. Devolve [dados, erros] */
+function guia_dados_validar(string $tipo, array $a, array $p): array {
+    $e = [];
+    $txt = fn(string $k, int $max) => texto((string)($p[$k] ?? ''), $max);
+    $quando = data_hora_normalizar((string)($p['data_hora'] ?? ''));
+    if (!$quando) $e[] = 'Informe a data e a hora do atendimento.';
+    $tel = guia_telefones_caso($a);
+    $de = in_array($p['telefone_de'] ?? '', ['clinica', 'dentista', 'outro', 'nenhum'], true) ? $p['telefone_de'] : 'clinica';
+    $telefone = $de === 'outro' ? $txt('telefone_outro', 40) : ($de === 'nenhum' ? '' : $tel[$de]);
+    if ($de === 'outro' && $telefone === '') $e[] = 'Informe o telefone (opção "outro").';
+    $valor = null;
+    if (!empty($p['mostrar_valores']) && trim((string)($p['valor'] ?? '')) !== '') {
+        $valor = dinheiro_para_centavos((string)$p['valor']);
+        if ($valor === false) { $e[] = 'Valor inválido (ex.: 480,00).'; $valor = null; }
+    }
+    $cli = clinica_por_id((int)$a['clinica_id']);
+    $den = '';
+    if ($a['dentista_id']) { $st = db()->prepare('SELECT nome, cro FROM dentistas WHERE id = ?'); $st->execute([(int)$a['dentista_id']]); $dd = $st->fetch(); if ($dd) $den = $dd['nome'] . ($dd['cro'] !== '' ? ' · CRO ' . $dd['cro'] : ''); }
+    $d = [
+        'caso' => (string)$a['numero'],
+        'data_hora' => $quando ?: '', 'quando' => $quando ? guia_quando($quando) : '',
+        'paciente' => !empty($p['mostrar_paciente']) ? $txt('paciente', 30) : '',
+        'clinica' => (string)($cli['nome'] ?? ''), 'clinica_documento' => $cli && $cli['documento'] !== '' ? documento_formatado($cli['documento']) : '',
+        'dentista' => $den, 'telefone' => $telefone,
+        'endereco' => $txt('endereco', 240),
+        'itens' => guia_itens_caso(atendimento_itens((int)$a['id'])),
+        'obs' => texto((string)($p['obs'] ?? ''), 1000),
+        'mostrar_valores' => !empty($p['mostrar_valores']),
+        'valor' => $valor, 'valor_descricao' => $txt('valor_descricao', 160),
+    ];
+    if ($tipo === 'agendamento') $d['aviso'] = texto(str_replace("\r\n", "\n", (string)($p['aviso'] ?? '')), 600);
+    if ($tipo === 'realizado') {
+        $re = data_hora_normalizar((string)($p['realizado_em'] ?? ''));
+        if (!$re) $e[] = 'Informe quando o escaneamento foi realizado.';
+        $ae = trim((string)($p['arquivos_em'] ?? '')) !== '' ? data_hora_normalizar((string)$p['arquivos_em']) : '';
+        if ($ae === null || $ae === false) { $e[] = 'Data de envio dos arquivos inválida.'; $ae = ''; }
+        $d += [
+            'realizado_em' => $re ? date('d/m/Y \à\s H:i', strtotime($re)) : '',
+            'arquivos_em' => $ae ? date('d/m/Y \à\s H:i', strtotime($ae)) : '',
+            'formatos' => array_values(array_intersect(GUIA_FORMATOS, (array)($p['formatos'] ?? []))),
+            'laboratorio' => $txt('laboratorio', 120),
+            'cobranca' => !empty($p['mostrar_valores']) ? $txt('cobranca', 80) : '',
+            'texto_recebimento' => guias_config()['texto_recebimento'],
+        ];
+    }
+    return [$d, $e];
+}
+
+/* ---------- Gerar, substituir, cancelar ---------- */
+
+/* Grava a guia e o PDF. $ref: ['clinica_id', 'atendimento_id', 'dentista_id']. Devolve [id|null, erro] */
+function guia_criar(string $tipo, array $ref, array $dados, int $adminId): array {
+    if (!isset(GUIA_TIPOS[$tipo])) return [null, 'Tipo de guia inválido.'];
+    $pdo = db();
+    $codigo = guia_codigo();
+    $pdo->prepare('INSERT INTO guias (codigo, tipo, clinica_id, atendimento_id, dentista_id, dados_json, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$codigo, $tipo, (int)$ref['clinica_id'], $ref['atendimento_id'] ?? null, $ref['dentista_id'] ?? null, json_enc($dados), $adminId, agora()]);
+    $id = (int)$pdo->lastInsertId();
+    $g = guia_por_id($id);
+    try {
+        $pdf = guia_pdf($g);
+    } catch (Throwable $e) {
+        $pdo->prepare('DELETE FROM guias WHERE id = ?')->execute([$id]);
+        error_log('GR Scan guia_pdf: ' . $e->getMessage());
+        return [null, 'Não foi possível gerar o PDF da guia.'];
+    }
+    $rel = date('Y-m') . '/guia-' . guia_numero_fmt($id) . '-' . bin2hex(random_bytes(6)) . '.pdf';
+    $dir = pasta_dados() . '/guias/' . date('Y-m');
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) { $pdo->prepare('DELETE FROM guias WHERE id = ?')->execute([$id]); return [null, 'Não foi possível criar a pasta das guias.']; }
+    if (@file_put_contents(pasta_dados() . '/guias/' . $rel, $pdf) === false) { $pdo->prepare('DELETE FROM guias WHERE id = ?')->execute([$id]); return [null, 'Não foi possível guardar o PDF.']; }
+    $pdo->prepare('UPDATE guias SET arquivo = ? WHERE id = ?')->execute([$rel, $id]);
+    // Comprovantes do caso: a guia nova substitui a anterior do mesmo tipo (que continua registrada)
+    if (in_array($tipo, ['agendamento', 'realizado'], true) && !empty($ref['atendimento_id']))
+        $pdo->prepare("UPDATE guias SET situacao = 'substituida', substituida_por = ? WHERE atendimento_id = ? AND tipo = ? AND situacao = 'valida' AND id <> ?")
+            ->execute([$id, (int)$ref['atendimento_id'], $tipo, $id]);
+    auditar($adminId, 'guia_gerada', ['guia' => $id, 'tipo' => $tipo, 'atendimento' => $ref['atendimento_id'] ?? null]);
+    return [$id, null];
+}
+
+function guia_cancelar(int $id, int $adminId): bool {
+    $g = guia_por_id($id);
+    if (!$g || $g['situacao'] !== 'valida') return false;
+    db()->prepare("UPDATE guias SET situacao = 'cancelada' WHERE id = ?")->execute([$id]);
+    auditar($adminId, 'guia_cancelada', ['guia' => $id]);
+    return true;
+}
+
+/* Gera a guia de um caso a partir do formulário. Devolve [id|null, erros] */
+function guia_gerar_do_caso(string $tipo, int $atendimentoId, array $post, int $adminId): array {
+    $a = atendimento_por_id($atendimentoId);
+    if (!$a || $a['excluido_em'] !== null) return [null, ['Atendimento não encontrado.']];
+    if (!guia_tipo_permitido($tipo, $a)) return [null, ['Esta guia não pode ser gerada com o atendimento em "' . (ATD_STATUS[$a['status']] ?? $a['status']) . '".']];
+    [$d, $e] = $tipo === 'motoboy' ? guia_motoboy_validar($a, $post) : guia_dados_validar($tipo, $a, $post);
+    if ($e) return [null, $e];
+    [$id, $erro] = guia_criar($tipo, ['clinica_id' => (int)$a['clinica_id'], 'atendimento_id' => (int)$a['id'], 'dentista_id' => $a['dentista_id'] ? (int)$a['dentista_id'] : null], $d, $adminId);
+    return [$id, $erro ? [$erro] : []];
+}
+
+/* ---------- PDFs ---------- */
+
+function guia_pdf(array $g): string {
+    $p = new GuiaPDF(guias_config());
+    $d = $g['dados'];
+    $codigo = (string)$g['codigo']; $num = (int)$g['id'];
+    $gerada = 'Gerada em ' . date('d/m/Y \à\s H:i', strtotime($g['criado_em']));
+    $p->rodapeTxt = 'Gerada por ' . ($g['admin_nome'] ?: 'GR Scan') . ' em ' . date('d/m/Y H:i', strtotime($g['criado_em'])) . ' · Código ' . $codigo . ' · confira em ' . guias_config()['site'] . '/guia';
+    if ($g['tipo'] === 'agendamento' || $g['tipo'] === 'realizado') {
+        $real = $g['tipo'] === 'realizado';
+        $y = $p->cabecalho(GUIA_TIPOS[$g['tipo']], $gerada, $num, $codigo);
+        $y = $p->secao($real ? 'Atendimento realizado' : 'Atendimento', $y);
+        $l1 = [['Caso', $d['caso'], 40], [$real ? 'Realizado em' : 'Data e hora', $real ? $d['realizado_em'] : $d['quando'], $d['paciente'] !== '' ? 80 : 140]];
+        if ($d['paciente'] !== '') $l1[] = ['Paciente', $d['paciente'], 60];
+        $y = $p->campos($l1, $y);
+        $l2 = [['Clínica', $d['clinica'], $d['dentista'] !== '' ? 70 : 140]];
+        if ($d['dentista'] !== '') $l2[] = ['Dentista', $d['dentista'], 70];
+        $l2[] = ['Telefone', $d['telefone'] ?: '-', 40];
+        $y = $p->campos($l2, $y);
+        if (!$real && $d['endereco'] !== '') $y = $p->campos([['Endereço do atendimento', $d['endereco'], 180]], $y);
+        if ($d['itens']) {
+            $y = $p->secao($real ? 'O que foi escaneado' : 'Itens previstos', $y + 6);
+            $y = $p->tabela(['Dente', 'Implante / conexão', $real ? 'Scan body usado' : 'Scan body', 'TiBase'], [20, 55, 60, 45],
+                array_map(fn($i) => [$i['dente'] ?: '-', $i['implante'] ?: '-', $i['scan_body'] ?: '-', $i['tibase'] ?: '-'], $d['itens']), $y);
+        }
+        if ($real) {
+            $y = $p->secao('Arquivos', $y + 6);
+            $y = $p->campos([['Laboratório', $d['laboratorio'] ?: '-', 90], ['Arquivos enviados em', $d['arquivos_em'] ?: '-', 50], ['Formato', $d['formatos'] ? implode(' + ', $d['formatos']) : '-', 40]], $y);
+        }
+        if ($d['obs'] !== '') { $y = $p->secao('Observações', $y + 6); $y = $p->texto($d['obs'], $y); }
+        if ($d['mostrar_valores'] && $d['valor'] !== null) {
+            $y = $p->secao($real ? 'Valores' : 'Valor estimado', $y + 5);
+            $cols = [[$d['valor_descricao'] ?: 'Escaneamento', guia_brl((int)$d['valor']), $real && $d['cobranca'] !== '' ? 110 : 180]];
+            if ($real && $d['cobranca'] !== '') $cols[] = ['Cobrança', $d['cobranca'], 70];
+            $y = $p->campos($cols, $y);
+        }
+        if (!$real && ($d['aviso'] ?? '') !== '') $p->aviso($d['aviso'], $y + 8);
+        if ($real) {
+            $y = $p->garantir($y + 26, 8);
+            $p->assinatura($d['texto_recebimento'] ?: GUIA_EMPRESA_PADRAO['texto_recebimento'], 15, $y, 110);
+            $p->assinatura('Data', 140, $y, 55);
+        }
+    } elseif ($g['tipo'] === 'motoboy') guia_pdf_motoboy($p, $g);
+    elseif ($g['tipo'] === 'extrato') guia_pdf_extrato($p, $g);
+    return $p->Output('S');
 }

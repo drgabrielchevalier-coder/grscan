@@ -2,9 +2,24 @@
 /* Atendimentos: lista com filtros, novo (inclusive a partir de orçamento), ficha com implantes, status e linha do tempo. */
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/asaas.php';
+require_once __DIR__ . '/../app/guias.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
+$erroGuia = null; // [tipo, erros] quando o formulário de uma guia volta com erro
+
+// PDF de uma guia (abre no navegador; só no painel)
+if (isset($_GET['guia_pdf'])) {
+    $g = guia_por_id((int)$_GET['guia_pdf']);
+    $arq = $g ? guia_caminho($g) : null;
+    if (!$arq) { http_response_code(404); exit('Guia não encontrada.'); }
+    auditar($aid, 'guia_aberta', ['guia' => (int)$g['id']]);
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . guia_nome_arquivo($g) . '"');
+    header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
+    header('Content-Length: ' . filesize($arq));
+    readfile($arq); exit;
+}
 $id = isset($_GET['id']) ? (int)$_GET['id'] : null;
 $orcId = isset($_GET['orcamento']) ? (int)$_GET['orcamento'] : null;
 
@@ -25,6 +40,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $wa = wa_auto('remarcado', $id, ['{data_anterior}' => date('d/m/Y \à\s H:i', strtotime($antes['data_hora']))], $aid);
         }
         if ($ok) { header('Location: atendimentos.php?id=' . $id . '&ok=salvo' . $wa . atd_google_param(), true, 303); exit; }
+    } elseif ($acao === 'guia_gerar' && $id) {
+        $tipo = (string)($_POST['tipo'] ?? '');
+        [$gid, $ge] = guia_gerar_do_caso($tipo, $id, $_POST, $aid);
+        if ($gid) { header('Location: atendimentos.php?id=' . $id . '&ok=guia&guia=' . $gid . '#guias', true, 303); exit; }
+        $erroGuia = [$tipo, $ge];
+    } elseif ($acao === 'guia_cancelar' && $id) {
+        $g = guia_por_id((int)($_POST['guia'] ?? 0));
+        if ($g && (int)$g['atendimento_id'] === $id) guia_cancelar((int)$g['id'], $aid);
+        header('Location: atendimentos.php?id=' . $id . '&ok=guia_cancelada#guias', true, 303); exit;
     } elseif ($acao === 'status' && $id) {
         $deWa = atendimento_por_id($id)['status'] ?? '';
         [$ok, $m] = atendimento_mudar_status($id, (string)($_POST['para'] ?? ''), $aid, (string)($_POST['nota'] ?? ''));
@@ -36,7 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $MSG = ['criado' => 'Atendimento criado.', 'convertido' => 'Orçamento convertido em atendimento.', 'ja' => 'Este orçamento já tinha virado atendimento: abrimos o existente.',
     'salvo' => 'Atendimento salvo.', 'status' => 'Status atualizado.', 'arquivo_excluido' => 'Arquivo excluído.',
-    'link' => 'Link de download gerado. Copie ou envie pelo WhatsApp.', 'link_cancelado' => 'Link cancelado: ele não abre mais.'];
+    'link' => 'Link de download gerado. Copie ou envie pelo WhatsApp.', 'link_cancelado' => 'Link cancelado: ele não abre mais.',
+    'guia' => 'Guia gerada. Abra para imprimir ou envie pelo WhatsApp.', 'guia_cancelada' => 'Guia cancelada: o QR passa a mostrar "cancelada".'];
 $MARCAS = ['Neodent', 'Straumann', 'Nobel Biocare', 'S.I.N.', 'Singular', 'Conexão', 'Implacil De Bortoli', 'Titaniumfix', 'Dentsply Sirona', 'Zimmer Biomet', 'Bionnovation', 'Intraoss', 'Osstem', 'Megagen', 'Kopp', 'Emfils'];
 $CONEXOES = ['HE (hexágono externo)', 'HI (hexágono interno)', 'CM (cone Morse)', 'GM', 'Tri-channel', 'Octógono', 'Mini pilar'];
 
@@ -193,6 +218,71 @@ function cartao_cobranca(array $a): void {
 </section>
 <?php }
 
+/* Cartão Guias: gerar (formulário já preenchido, tudo editável só para a guia), lista, abrir, cancelar */
+function cartao_guias(array $a, ?array $erroGuia): void {
+    $lista = guias_do_caso((int)$a['id']);
+    $destaque = (int)($_GET['guia'] ?? 0);
+    $tipos = array_filter(['agendamento', 'realizado'], fn($t) => guia_tipo_permitido($t, $a)); ?>
+<section class="cartao" id="guias">
+  <h2>Guias e comprovantes</h2>
+  <?php if ($lista): ?><div class="tabela-wrap"><table class="tabela" id="guias-lista">
+    <thead><tr><th>Nº</th><th>Guia</th><th>Gerada</th><th>Situação</th><th>Enviada</th><th></th></tr></thead><tbody>
+    <?php foreach ($lista as $g): ?><tr data-guia="<?= (int)$g['id'] ?>"<?= $destaque === (int)$g['id'] ? ' class="destaque"' : '' ?>>
+      <td class="nowrap"><?= h(guia_numero_fmt((int)$g['id'])) ?><br><small class="dica"><?= h($g['codigo']) ?></small></td>
+      <td><?= h(GUIA_TIPOS[$g['tipo']] ?? $g['tipo']) ?><?php if ($g['tipo'] === 'motoboy'): $dm = json_decode($g['dados_json'], true); ?><br><small class="dica"><?= h(($dm['visita_tipo'] ?? '') . ' · ' . ($dm['visita'] ?? '')) ?></small><?php endif; ?></td>
+      <td class="nowrap"><?= h(date('d/m/Y H:i', strtotime($g['criado_em']))) ?><br><small class="dica"><?= h($g['admin_nome'] ?? '') ?></small></td>
+      <td><?= h(GUIA_SITUACOES[$g['situacao']] ?? $g['situacao']) ?><?= $g['situacao'] === 'substituida' && $g['substituida_por'] ? ' pela ' . h(guia_numero_fmt((int)$g['substituida_por'])) : '' ?></td>
+      <td><?= $g['enviada_em'] ? h(date('d/m H:i', strtotime($g['enviada_em']))) : '—' ?></td>
+      <td class="acoes-linha"><a class="btn btn--line btn--sm" data-guia-abrir="<?= (int)$g['id'] ?>" href="atendimentos.php?guia_pdf=<?= (int)$g['id'] ?>" target="_blank" rel="noopener">Abrir / imprimir</a>
+        <?php if ($g['situacao'] === 'valida'): ?><form method="post" class="confirmar" data-pergunta="Cancelar esta guia? O QR passa a mostrar &quot;cancelada&quot;."><?= csrf_campo() ?><input type="hidden" name="acao" value="guia_cancelar"><input type="hidden" name="guia" value="<?= (int)$g['id'] ?>"><button class="btn btn--line btn--sm" data-guia-cancelar="<?= (int)$g['id'] ?>">Cancelar</button></form><?php endif; ?></td></tr>
+    <?php endforeach; ?></tbody></table></div>
+  <?php else: ?><p class="vazio">Nenhuma guia gerada para este caso.</p><?php endif; ?>
+  <?php if (!$tipos): ?><p class="dica">Comprovante de agendamento: com o caso agendado ou confirmado. Comprovante de escaneamento: depois de realizado.</p><?php endif; ?>
+  <?php foreach ($tipos as $t): $comErro = $erroGuia && $erroGuia[0] === $t; ?>
+  <details class="guia-form" id="guia-form-<?= h($t) ?>"<?= $comErro ? ' open' : '' ?>>
+    <summary class="btn btn--line" id="guia-<?= h($t) ?>"><?= h(['agendamento' => 'Gerar comprovante de agendamento', 'realizado' => 'Gerar comprovante de escaneamento', 'motoboy' => 'Gerar guia do motoboy'][$t]) ?></summary>
+    <?= $comErro ? aviso('A guia não foi gerada: ' . implode(' ', $erroGuia[1])) : '' ?>
+    <?php if ($t === 'motoboy') form_guia_motoboy($a, $comErro); else form_guia_caso($t, $a, $comErro); ?>
+  </details>
+  <?php endforeach; ?>
+</section>
+<?php }
+
+/* Formulário dos comprovantes de agendamento e de escaneamento: tudo vem preenchido do caso e pode ser ajustado só para esta guia */
+function form_guia_caso(string $t, array $a, bool $usarPost): void {
+    $f = guia_form_padrao($t, $a);
+    $v = fn(string $k) => $usarPost ? (is_array($_POST[$k] ?? null) ? $_POST[$k] : (string)($_POST[$k] ?? '')) : ($f[$k] ?? '');
+    $chk = fn(string $k) => $usarPost ? !empty($_POST[$k]) : !empty($f[$k]);
+    $tel = guia_telefones_caso($a); $p = 'g' . $t[0]; ?>
+    <form method="post" class="form form--grade" data-guia-form="<?= h($t) ?>"><?= csrf_campo() ?><input type="hidden" name="acao" value="guia_gerar"><input type="hidden" name="tipo" value="<?= h($t) ?>">
+      <p class="dica largo">Já vem com os dados do caso. O que mudar aqui vale só para esta guia; para corrigir de vez, use <a href="#editar">Editar atendimento</a>.</p>
+      <?php if ($t === 'realizado'): ?>
+      <label>Realizado em<input type="datetime-local" name="realizado_em" id="<?= $p ?>-realizado" required value="<?= h($v('realizado_em')) ?>"></label>
+      <label>Arquivos enviados em<input type="datetime-local" name="arquivos_em" id="<?= $p ?>-arquivos" value="<?= h($v('arquivos_em')) ?>"></label>
+      <label>Laboratório<input name="laboratorio" id="<?= $p ?>-lab" maxlength="120" value="<?= h($v('laboratorio')) ?>"></label>
+      <fieldset class="largo opcoes"><legend>Formato dos arquivos</legend><?php $fm = (array)$v('formatos'); foreach (GUIA_FORMATOS as $x): ?>
+        <label class="check"><input type="checkbox" name="formatos[]" value="<?= $x ?>"<?= in_array($x, $fm, true) ? ' checked' : '' ?>> <?= $x ?></label><?php endforeach; ?></fieldset>
+      <input type="hidden" name="data_hora" value="<?= h($v('data_hora')) ?>">
+      <?php else: ?>
+      <label>Data e hora<input type="datetime-local" name="data_hora" id="<?= $p ?>-data" required value="<?= h($v('data_hora')) ?>"></label>
+      <label class="largo">Endereço do atendimento<input name="endereco" id="<?= $p ?>-endereco" maxlength="240" value="<?= h($v('endereco')) ?>"></label>
+      <?php endif; ?>
+      <label>Telefone na guia<select name="telefone_de" id="<?= $p ?>-tel-de">
+        <?php foreach (['clinica' => 'Da clínica' . ($tel['clinica'] !== '' ? ' · ' . $tel['clinica'] : ' (sem cadastro)'), 'dentista' => 'Do dentista' . ($tel['dentista'] !== '' ? ' · ' . $tel['dentista'] : ' (sem cadastro)'), 'outro' => 'Outro (digitar)', 'nenhum' => 'Não mostrar'] as $k => $r): ?>
+        <option value="<?= $k ?>"<?= $v('telefone_de') === $k ? ' selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></label>
+      <label>Outro telefone<input name="telefone_outro" id="<?= $p ?>-tel-outro" maxlength="40" inputmode="tel" value="<?= h($v('telefone_outro')) ?>"></label>
+      <label class="check"><input type="checkbox" name="mostrar_paciente" value="1" id="<?= $p ?>-mostrar-paciente"<?= $chk('mostrar_paciente') ? ' checked' : '' ?>> Mostrar o paciente</label>
+      <label>Paciente (iniciais)<input name="paciente" id="<?= $p ?>-paciente" maxlength="30" value="<?= h($v('paciente')) ?>"></label>
+      <label class="largo">Observação desta guia<textarea name="obs" id="<?= $p ?>-obs" rows="2" maxlength="1000"><?= h($v('obs')) ?></textarea></label>
+      <label class="check"><input type="checkbox" name="mostrar_valores" value="1" id="<?= $p ?>-mostrar-valores"<?= $chk('mostrar_valores') ? ' checked' : '' ?>> Mostrar valores</label>
+      <label>Valor (R$)<input name="valor" id="<?= $p ?>-valor" inputmode="decimal" maxlength="15" value="<?= h($v('valor')) ?>"></label>
+      <label class="largo">Descrição do valor<input name="valor_descricao" id="<?= $p ?>-valor-desc" maxlength="160" value="<?= h($v('valor_descricao')) ?>"></label>
+      <?php if ($t === 'realizado'): ?><label class="largo">Situação da cobrança<input name="cobranca" id="<?= $p ?>-cobranca" maxlength="80" value="<?= h($v('cobranca')) ?>"></label><?php endif; ?>
+      <?php if ($t === 'agendamento'): ?><label class="largo">Aviso no fim da guia<textarea name="aviso" id="<?= $p ?>-aviso" rows="3" maxlength="600"><?= h($v('aviso')) ?></textarea></label><?php endif; ?>
+      <div class="acoes largo"><button type="submit" class="btn btn--gold" id="<?= $p ?>-gerar">Gerar PDF</button></div>
+    </form>
+<?php }
+
 function cartao_whatsapp(array $a, array $admin): void {
     $id = (int)$a['id'];
     $hist = wa_mensagens_atendimento($id);
@@ -334,7 +424,7 @@ if ($id) {
       <td><?= h($it['tibase'] ?: '—') ?><?= (int)$it['mesma_marca'] ? '' : '<br><span class="alerta-marca">outra marca: confirmar com a clínica</span>' ?></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
-<?php cartao_arquivos($a, $itens); cartao_cobranca($a); cartao_whatsapp($a, $admin); ?>
+<?php cartao_arquivos($a, $itens); cartao_cobranca($a); cartao_guias($a, $erroGuia); cartao_whatsapp($a, $admin); ?>
 <details class="cartao" id="editar"<?= $erroEditar ? ' open' : '' ?>>
   <summary><h2>Editar atendimento</h2></summary>
   <?= $erroEditar ? aviso('Não foi salvo. Corrija e salve de novo: ' . implode(' ', $erros)) : '' ?>

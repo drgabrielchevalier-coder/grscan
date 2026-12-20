@@ -125,8 +125,29 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     ok("atendimento: criado com número ATD-", /ATD-\d{4}-00001/.test(await p.textContent("h1")));
     ok("atendimento: aviso de componente de outra marca", (await p.textContent(".aviso--marca")).includes("1 implante(s)") && (await p.locator("section.cartao tr.outra-marca").count()) === 1);
     ok("status: agendado só oferece Confirmar e Cancelar", JSON.stringify(await p.$$eval("[data-status]", (x) => x.map((e) => e.dataset.status))) === '["confirmado","cancelado"]');
+    // ---------- Guias: comprovante de agendamento ----------
+    ok("guias: agendado oferece o comprovante de agendamento, não o de escaneamento", (await p.locator("#guia-agendamento").count()) === 1 && (await p.locator("#guia-realizado").count()) === 0);
+    await p.click("#guia-agendamento");
+    ok("guias: formulário já vem com os dados do caso", (await p.inputValue("#ga-paciente")) === "M.S." && (await p.inputValue("#ga-valor")) === "385,00" && (await p.inputValue("#ga-valor-desc")) === "Escaneamento (2 elementos)" && (await p.inputValue("#ga-tel-de")) === "clinica"); // a Dra. Ana não tem telefone: vai o da clínica
+    await p.fill("#ga-obs", "Portaria: avisar a recepção."); await p.fill("#ga-data", "");
+    await p.click("#ga-gerar");
+    ok("guias: o navegador exige a data", /atendimentos\.php\?id=\d+$/.test(p.url()) || !(await p.url()).includes("ok=guia"));
+    await p.fill("#ga-data", amanha + "T10:30"); await p.click("#ga-gerar"); await p.waitForURL(/ok=guia/);
+    ok("guias: gerada e destacada na lista", (await p.locator("#guias-lista tr.destaque").count()) === 1 && (await p.textContent("#guias-lista")).includes("Comprovante de agendamento"));
+    const gId = await p.getAttribute("#guias-lista tr.destaque", "data-guia");
+    const r0 = await p.request.get(BASE + "/admin/atendimentos.php?guia_pdf=" + gId);
+    ok("guias: abrir entrega o PDF", r0.status() === 200 && (await r0.body()).subarray(0, 5).toString() === "%PDF-" && /inline; filename="comprovante-agendamento-\d{6}-gr-scan\.pdf"/.test(r0.headers()["content-disposition"]));
+    await p.click("#guia-agendamento"); await p.click("#ga-gerar"); await p.waitForURL(/ok=guia/);
+    ok("guias: gerar de novo substitui a anterior", (await p.textContent("#guias-lista")).includes("Substituída pela"));
     await p.click("[data-status=confirmado]"); await p.waitForURL(/ok=status/);
     await p.click("[data-status=realizado]"); await p.waitForURL(/ok=status/);
+    await p.click("#guia-realizado");
+    ok("guias: realizado traz laboratório e situação da cobrança", (await p.inputValue("#gr-lab")) === "Lab Prótese RJ" && (await p.inputValue("#gr-cobranca")) === "Ainda não cobrado");
+    await p.click("#gr-gerar"); await p.waitForURL(/ok=guia/);
+    ok("guias: comprovante de escaneamento gerado", (await p.textContent("#guias-lista")).includes("Comprovante de escaneamento"));
+    p.once("dialog", (d) => d.accept());
+    await p.click("#guias-lista tr.destaque [data-guia-cancelar]"); await p.waitForURL(/ok=guia_cancelada/);
+    ok("guias: cancelar", (await p.locator("#guias-lista tbody tr").first().textContent()).includes("Cancelada"));
     ok("status: confirmado → realizado", (await p.textContent("h1")).includes("Realizado"));
     ok("status: realizado não oferece cancelar (transição inválida sem botão)", (await p.locator("[data-status=cancelado]").count()) === 0);
     ok("linha do tempo: 3 eventos", (await p.locator(".linha-tempo li").count()) === 3);
