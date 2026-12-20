@@ -7,6 +7,7 @@ $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
 $erroGuia = null; // [tipo, erros] quando o formulário de uma guia volta com erro
+$erroEnvioGuia = null;
 
 // PDF de uma guia (abre no navegador; só no painel)
 if (isset($_GET['guia_pdf'])) {
@@ -45,6 +46,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$gid, $ge] = guia_gerar_do_caso($tipo, $id, $_POST, $aid);
         if ($gid) { header('Location: atendimentos.php?id=' . $id . '&ok=guia&guia=' . $gid . '#guias', true, 303); exit; }
         $erroGuia = [$tipo, $ge];
+    } elseif ($acao === 'guia_enviar' && $id) {
+        $g = guia_por_id((int)($_POST['guia'] ?? 0));
+        if ($g && (int)$g['atendimento_id'] === $id) {
+            [$enviou, $avisoGuia] = guia_enviar((int)$g['id'], (string)($_POST['para'] ?? ''), $aid);
+            if ($enviou) { header('Location: ' . 'atendimentos.php?id=' . $id . '&ok=guia_enviada#guias', true, 303); exit; }
+            $erroEnvioGuia = $avisoGuia;
+        }
     } elseif ($acao === 'guia_cancelar' && $id) {
         $g = guia_por_id((int)($_POST['guia'] ?? 0));
         if ($g && (int)$g['atendimento_id'] === $id) guia_cancelar((int)$g['id'], $aid);
@@ -61,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $MSG = ['criado' => 'Atendimento criado.', 'convertido' => 'Orçamento convertido em atendimento.', 'ja' => 'Este orçamento já tinha virado atendimento: abrimos o existente.',
     'salvo' => 'Atendimento salvo.', 'status' => 'Status atualizado.', 'arquivo_excluido' => 'Arquivo excluído.',
     'link' => 'Link de download gerado. Copie ou envie pelo WhatsApp.', 'link_cancelado' => 'Link cancelado: ele não abre mais.',
-    'guia' => 'Guia gerada. Abra para imprimir ou envie pelo WhatsApp.', 'guia_cancelada' => 'Guia cancelada: o QR passa a mostrar "cancelada".'];
+    'guia' => 'Guia gerada. Abra para imprimir ou envie pelo WhatsApp.', 'guia_cancelada' => 'Guia cancelada: o QR passa a mostrar "cancelada".', 'guia_enviada' => 'Guia enviada pelo WhatsApp.'];
 $MARCAS = ['Neodent', 'Straumann', 'Nobel Biocare', 'S.I.N.', 'Singular', 'Conexão', 'Implacil De Bortoli', 'Titaniumfix', 'Dentsply Sirona', 'Zimmer Biomet', 'Bionnovation', 'Intraoss', 'Osstem', 'Megagen', 'Kopp', 'Emfils'];
 $CONEXOES = ['HE (hexágono externo)', 'HI (hexágono interno)', 'CM (cone Morse)', 'GM', 'Tri-channel', 'Octógono', 'Mini pilar'];
 
@@ -225,6 +233,7 @@ function cartao_guias(array $a, ?array $erroGuia): void {
     $tipos = array_filter(['agendamento', 'realizado', 'motoboy'], fn($t) => guia_tipo_permitido($t, $a)); ?>
 <section class="cartao" id="guias">
   <h2>Guias e comprovantes</h2>
+  <?= !empty($GLOBALS['erroEnvioGuia']) ? aviso($GLOBALS['erroEnvioGuia']) : '' ?>
   <?php if ($lista): ?><div class="tabela-wrap"><table class="tabela" id="guias-lista">
     <thead><tr><th>Nº</th><th>Guia</th><th>Gerada</th><th>Situação</th><th>Enviada</th><th></th></tr></thead><tbody>
     <?php foreach ($lista as $g): ?><tr data-guia="<?= (int)$g['id'] ?>"<?= $destaque === (int)$g['id'] ? ' class="destaque"' : '' ?>>
@@ -234,6 +243,7 @@ function cartao_guias(array $a, ?array $erroGuia): void {
       <td><?= h(GUIA_SITUACOES[$g['situacao']] ?? $g['situacao']) ?><?= $g['situacao'] === 'substituida' && $g['substituida_por'] ? ' pela ' . h(guia_numero_fmt((int)$g['substituida_por'])) : '' ?></td>
       <td><?= $g['enviada_em'] ? h(date('d/m H:i', strtotime($g['enviada_em']))) : '—' ?></td>
       <td class="acoes-linha"><a class="btn btn--line btn--sm" data-guia-abrir="<?= (int)$g['id'] ?>" href="atendimentos.php?guia_pdf=<?= (int)$g['id'] ?>" target="_blank" rel="noopener">Abrir / imprimir</a>
+        <?= guia_form_enviar_html($g) ?>
         <?php if ($g['situacao'] === 'valida'): ?><form method="post" class="confirmar" data-pergunta="Cancelar esta guia? O QR passa a mostrar &quot;cancelada&quot;."><?= csrf_campo() ?><input type="hidden" name="acao" value="guia_cancelar"><input type="hidden" name="guia" value="<?= (int)$g['id'] ?>"><button class="btn btn--line btn--sm" data-guia-cancelar="<?= (int)$g['id'] ?>">Cancelar</button></form><?php endif; ?></td></tr>
     <?php endforeach; ?></tbody></table></div>
   <?php else: ?><p class="vazio">Nenhuma guia gerada para este caso.</p><?php endif; ?>

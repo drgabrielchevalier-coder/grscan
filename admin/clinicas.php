@@ -11,6 +11,7 @@ $ok = (string)($_GET['ok'] ?? '');
 $id = isset($_GET['id']) ? (int)$_GET['id'] : null;
 $novo = isset($_GET['novo']);
 $erroExtrato = null;
+$erroEnvioGuia = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verificar();
@@ -27,6 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($acao === 'extrato_gerar' && $id) {
         [$gid, $erroExtrato] = guia_gerar_extrato($id, $_POST, $aid);
         if ($gid) { header('Location: clinicas.php?id=' . $id . '&ok=extrato&guia=' . $gid . '#extrato', true, 303); exit; }
+    } elseif ($acao === 'guia_enviar' && $id) {
+        $g = guia_por_id((int)($_POST['guia'] ?? 0));
+        if ($g && (int)$g['clinica_id'] === $id && $g['tipo'] === 'extrato') {
+            [$enviou, $avisoGuia] = guia_enviar((int)$g['id'], (string)($_POST['para'] ?? ''), $aid);
+            if ($enviou) { header('Location: ' . 'clinicas.php?id=' . $id . '&ok=guia_enviada#extrato', true, 303); exit; }
+            $erroEnvioGuia = $avisoGuia;
+        }
     } elseif ($acao === 'guia_cancelar' && $id) {
         $g = guia_por_id((int)($_POST['guia'] ?? 0));
         if ($g && (int)$g['clinica_id'] === $id && $g['tipo'] === 'extrato') guia_cancelar((int)$g['id'], $aid);
@@ -37,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$MSG = ['salvo' => 'Cadastro salvo.', 'situacao' => 'Situação atualizada.', 'dentista' => 'Dentistas atualizados.', 'dentista_editado' => 'Dados do dentista salvos.', 'extrato' => 'Extrato gerado.', 'extrato_cancelado' => 'Extrato cancelado.'];
+$MSG = ['salvo' => 'Cadastro salvo.', 'situacao' => 'Situação atualizada.', 'dentista' => 'Dentistas atualizados.', 'dentista_editado' => 'Dados do dentista salvos.', 'extrato' => 'Extrato gerado.', 'extrato_cancelado' => 'Extrato cancelado.', 'guia_enviada' => 'Extrato enviado pelo WhatsApp.'];
 $regioes = regioes_ids();
 
 /* Cartão Extrato: período, dentista e opções; lista dos extratos gerados */
@@ -49,6 +57,7 @@ function cartao_extrato(array $c, array $dentistas, ?array $erro): void {
 <section class="cartao" id="extrato">
   <h2>Extrato do período</h2>
   <?= $erro ? aviso('O extrato não foi gerado: ' . implode(' ', $erro)) : '' ?>
+  <?= !empty($GLOBALS['erroEnvioGuia']) ? aviso($GLOBALS['erroEnvioGuia']) : '' ?>
   <form method="post" class="form form--linha" id="form-extrato"><?= csrf_campo() ?><input type="hidden" name="acao" value="extrato_gerar">
     <label>De<input type="date" name="de" id="ex-de" required value="<?= h($v('de')) ?>"></label>
     <label>Até<input type="date" name="ate" id="ex-ate" required value="<?= h($v('ate')) ?>"></label>
@@ -67,6 +76,7 @@ function cartao_extrato(array $c, array $dentistas, ?array $erro): void {
       <td class="nowrap"><?= h(date('d/m/Y H:i', strtotime($g['criado_em']))) ?><br><small class="dica"><?= h($g['admin_nome'] ?? '') ?></small></td>
       <td><?= h(GUIA_SITUACOES[$g['situacao']] ?? $g['situacao']) ?></td>
       <td class="acoes-linha"><a class="btn btn--line btn--sm" data-guia-abrir="<?= (int)$g['id'] ?>" href="atendimentos.php?guia_pdf=<?= (int)$g['id'] ?>" target="_blank" rel="noopener">Abrir / imprimir</a>
+        <?= guia_form_enviar_html($g) ?>
         <?php if ($g['situacao'] === 'valida'): ?><form method="post" class="confirmar" data-pergunta="Cancelar este extrato? O QR passa a mostrar &quot;cancelado&quot;."><?= csrf_campo() ?><input type="hidden" name="acao" value="guia_cancelar"><input type="hidden" name="guia" value="<?= (int)$g['id'] ?>"><button class="btn btn--line btn--sm" data-guia-cancelar="<?= (int)$g['id'] ?>">Cancelar</button></form><?php endif; ?></td></tr>
     <?php endforeach; ?></tbody></table></div>
   <?php else: ?><p class="vazio">Nenhum extrato gerado ainda.</p><?php endif; ?>

@@ -168,6 +168,9 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     await p.click("#gm-gerar"); await p.waitForURL(/ok=guia/);
     ok("motoboy: guia gerada com Entrega e período", (await p.textContent("#guias-lista tr.destaque")).includes("Guia do motoboy") && (await p.textContent("#guias-lista tr.destaque")).includes("Entrega ·") && (await p.textContent("#guias-lista tr.destaque")).includes("T (tarde)"));
     const gmId = await p.getAttribute("#guias-lista tr.destaque", "data-guia");
+    await p.click("#guias-lista tr.destaque [data-guia-enviar]"); await p.waitForLoadState();
+    ok("guias: sem WhatsApp conectado, enviar avisa para usar o PDF", (await p.textContent("#guias")).includes("não conectado"));
+
     const rm = await p.request.get(BASE + "/admin/atendimentos.php?guia_pdf=" + gmId);
     ok("motoboy: PDF abre", rm.status() === 200 && /guia-motoboy-\d{6}-gr-scan\.pdf/.test(rm.headers()["content-disposition"]));
     ok("status: confirmado → realizado", (await p.textContent("h1")).includes("Realizado"));

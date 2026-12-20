@@ -455,3 +455,5 @@ a.kpi:hover { border-color: var(--gold); }
 #guias-lista tr.destaque td, #extratos-lista tr.destaque td { background: #d9a4411f; }
 #guias-lista .acoes-linha, #extratos-lista .acoes-linha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #guias-lista .acoes-linha form, #extratos-lista .acoes-linha form { margin: 0; }
+.guia-enviar { display: inline-flex; gap: 6px; align-items: center; }
+.guia-enviar select { font-size: .85em; padding: 4px 6px; max-width: 220px; }

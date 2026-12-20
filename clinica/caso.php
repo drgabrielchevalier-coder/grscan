@@ -1,6 +1,7 @@
 <?php
 /* Portal: um caso — situação, linha do tempo, componentes, arquivos para baixar e envio ao laboratório */
 require __DIR__ . '/../app/portal-layout.php';
+require_once __DIR__ . '/../app/guias.php';
 $u = portal_exigir();
 $a = portal_caso((int)($_GET['id'] ?? $_POST['id'] ?? 0), portal_clinica_id(), portal_dentista_id());
 if (!$a) portal_404($u);
@@ -13,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'laborat
 }
 $itens = atendimento_itens($id);
 $arquivos = arquivos_do_atendimento($id);
+$comprovantes = guias_portal_do_caso($id, $u);
 $tl = portal_linha_do_tempo($id);
 if (!$tl) $tl = [['nome' => ATD_STATUS[$a['status']] ?? $a['status'], 'quando' => $a['atualizado_em'], 'nota' => '', 'status' => $a['status']]]; // casos antigos, sem histórico
 $ultimo = $arquivos ? max(array_column($arquivos, 'apagar_em')) : null;
@@ -43,6 +45,15 @@ portal_inicio('Caso ' . $a['numero'], $u); ?>
   <p class="dica">Disponível até <?= date('d/m/Y', strtotime((string)$ultimo)) ?>. "Enviar ao laboratório" abre o WhatsApp com um link de download que vale <?= LINK_DIAS ?> dias.</p>
 <?php endif; ?>
 </section>
+<?php if ($comprovantes): ?>
+<section class="cartao" id="comprovantes"><h2>Comprovantes</h2>
+  <div class="tabela-wrap"><table class="tabela" id="tabela-comprovantes"><thead><tr><th>Comprovante</th><th>Gerado</th><th></th></tr></thead><tbody>
+  <?php foreach ($comprovantes as $g): ?>
+    <tr><td><?= h(GUIA_TIPOS[$g['tipo']]) ?> <small class="dica">nº <?= h(guia_numero_fmt((int)$g['id'])) ?></small></td><td><?= h(date('d/m/Y', strtotime($g['criado_em']))) ?></td>
+      <td class="num"><a class="btn btn--line btn--sm" href="guia.php?id=<?= (int)$g['id'] ?>" target="_blank" rel="noopener" data-comprovante="<?= (int)$g['id'] ?>"><?= portal_icone('baixar') ?> PDF</a></td></tr>
+  <?php endforeach; ?></tbody></table></div>
+</section>
+<?php endif; ?>
 <section class="cartao" id="itens"><h2>Componentes</h2>
 <?php if (!$itens): ?><p class="recentes-vazio">Sem implantes registrados neste caso.</p>
 <?php else: ?><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Dente</th><th>Implante</th><th>Scan body / TiBase</th></tr></thead><tbody>

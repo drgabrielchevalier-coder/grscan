@@ -164,3 +164,60 @@ for ($i = 0; $i < 45; $i++) $mk('2026-10-' . sprintf('%02d', 1 + $i % 28) . 'T09
 $pdfx3 = file_get_contents(guia_caminho(guia_por_id((int)$gx3)));
 afirmar(preg_match_all('/\/Type \/Page\b/', $pdfx3) >= 2 && substr_count($pdfx3, '(Dentista)') >= 2 && str_contains($pdfx3, 'R$ 4.500,00'), 'extrato: várias páginas, cabeçalho da tabela repetido e total');
 putenv('GRSCAN_PDF_SEM_COMPRESSAO');
+
+// ---------- Etapa 5: WhatsApp e portal ----------
+putenv('GRSCAN_PDF_SEM_COMPRESSAO=1');
+$evoG = sys_get_temp_dir() . '/evo-guias-' . getmypid();
+@mkdir($evoG, 0700, true); array_map('unlink', glob("$evoG/*") ?: []);
+$peG = proc_open([PHP_BINARY, '-S', '127.0.0.1:8187', __DIR__ . '/../evolution-falsa.php'], [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pG, null, ['FAKE_EVO_DIR' => $evoG]);
+register_shutdown_function(function () use ($peG) { @proc_terminate($peG); });
+usleep(400000);
+$enviosG = fn() => is_file("$evoG/envios.log") ? array_map(fn($l) => json_decode($l, true), file("$evoG/envios.log", FILE_IGNORE_NEW_LINES)) : [];
+[$at4] = atendimento_criar(['clinica_id' => $cid, 'dentista_id' => $did, 'data_hora' => date('Y-m-d', strtotime('+3 days')) . 'T09:00', 'paciente_ref' => 'L.M.', 'valor' => '300,00'], 1);
+$at4 = (int)$at4;
+[$ga4] = guia_gerar_do_caso('agendamento', $at4, guia_form_padrao('agendamento', atendimento_por_id($at4)), 1);
+$GA4 = guia_por_id((int)$ga4);
+$dg = guia_destinos($GA4);
+afirmar(($dg['dentista'][0] ?? '') === '5521977772222' && ($dg['clinica'][0] ?? '') === '5521988881111' && $dg['dentista'][1] === 'Dr. Rafael Teixeira', 'envio: destinos dentista do caso e clínica', $dg);
+afirmar(array_keys(guia_destinos(guia_por_id((int)$gx))) === ['clinica'], 'envio: extrato sem dentista vai para a clínica');
+afirmar(str_contains((string)guia_enviar((int)$ga4, 'dentista', 1)[1], 'não conectado') && guia_por_id((int)$ga4)['enviada_em'] === null, 'envio: sem WhatsApp configurado avisa e não marca como enviada');
+wa_salvar_servidor('http://127.0.0.1:8187', 'chave-teste', 1); wa_conectar(1);
+file_put_contents("$evoG/estado", 'open'); wa_atualizar_status();
+$antesG = count($enviosG());
+[$okG, $avG] = guia_enviar((int)$ga4, 'dentista', 1);
+$evG = array_slice($enviosG(), $antesG);
+afirmar($okG && count($evG) === 1 && $evG[0]['number'] === '5521977772222' && $evG[0]['mediatype'] === 'document' && $evG[0]['fileName'] === guia_nome_arquivo($GA4)
+    && str_contains($evG[0]['caption'], 'Dr. Rafael Teixeira') && str_contains($evG[0]['caption'], 'comprovante de agendamento nº ' . guia_numero_fmt((int)$ga4)) && str_contains($evG[0]['caption'], $GA4['codigo'])
+    && str_contains($evG[0]['caption'], 'grscan.implantstore.com.br/guia/?c=' . $GA4['codigo']) && str_contains($evG[0]['caption'], 'caso ' . $GA4['atendimento_numero']), 'envio: PDF como documento para o dentista, com código e link de rastreio', [$avG, $evG]);
+$GA4 = guia_por_id((int)$ga4);
+afirmar($GA4['enviada_em'] !== null && $GA4['enviada_para'] === 'dentista', 'envio: grava quando e para quem');
+$stN = db()->prepare("SELECT * FROM portal_novidades WHERE clinica_id = ? ORDER BY id DESC LIMIT 1"); $stN->execute([$cid]); $nov = $stN->fetch();
+afirmar($nov && $nov['tipo'] === 'caso' && (int)$nov['atendimento_id'] === $at4 && (int)$nov['dentista_id'] === (int)$did && str_contains($nov['texto'], 'Comprovante de agendamento') && $nov['link'] === 'caso.php?id=' . $at4 . '#comprovantes', 'envio: vira novidade no portal, no caso', $nov);
+$nNov = (int)db()->query('SELECT COUNT(*) FROM portal_novidades')->fetchColumn();
+sleep(1);
+[$okM] = guia_enviar((int)$gm, 'clinica', 1);
+afirmar($okM && end($enviosG())['number'] === '5521988881111' && (int)db()->query('SELECT COUNT(*) FROM portal_novidades')->fetchColumn() === $nNov, 'envio: guia do motoboy vai pelo WhatsApp mas não vira novidade');
+guia_cancelar((int)$gm2, 1);
+afirmar(guia_enviar((int)$gm2, 'clinica', 1)[0] === false, 'envio: guia cancelada não é enviada');
+// Portal: quem pode ver
+$resp = ['clinica_id' => $cid, 'papel' => 'responsavel', 'dentista_id' => null];
+$sec = ['clinica_id' => $cid, 'papel' => 'secretaria', 'dentista_id' => null];
+[$dOutro] = dentista_salvar((int)$cid, ['nome' => 'Dra. Outra', 'cro' => '999'], null, 1);
+$denOk = ['clinica_id' => $cid, 'papel' => 'dentista', 'dentista_id' => (int)$did];
+$denOutro = ['clinica_id' => $cid, 'papel' => 'dentista', 'dentista_id' => (int)$dOutro];
+$outraCli = ['clinica_id' => $cx, 'papel' => 'responsavel', 'dentista_id' => null];
+afirmar(guia_portal_pode($GA4, $resp) && guia_portal_pode($GA4, $sec) && guia_portal_pode($GA4, $denOk), 'portal: comprovante para responsável, secretaria e o dentista do caso');
+afirmar(!guia_portal_pode($GA4, $denOutro) && !guia_portal_pode($GA4, $outraCli), 'portal: dentista de outro caso e outra clínica não veem');
+afirmar(!guia_portal_pode(guia_por_id((int)$gm), $resp), 'portal: guia do motoboy nunca');
+afirmar(!guia_portal_pode(guia_por_id((int)$gm2), $resp), 'portal: guia cancelada não aparece');
+$GX = guia_por_id((int)$gx); $respX = ['clinica_id' => $cx, 'papel' => 'responsavel', 'dentista_id' => null];
+afirmar(!guia_portal_pode($GX, $respX) && !guias_portal_extratos($respX), 'portal: extrato só aparece depois de enviado');
+guia_enviar((int)$gx, 'clinica', 1);
+$GX = guia_por_id((int)$gx);
+afirmar(guia_portal_pode($GX, $respX) && count(guias_portal_extratos($respX)) === 1 && !guia_portal_pode($GX, ['clinica_id' => $cx, 'papel' => 'dentista', 'dentista_id' => (int)$dA]) && !guia_portal_pode($GX, $resp), 'portal: extrato enviado para responsável e secretaria, não para dentista nem outra clínica');
+$stN->execute([$cx]); $novX = $stN->fetch();
+afirmar($novX['tipo'] === 'financeiro' && $novX['link'] === 'financeiro.php#extratos' && str_contains($novX['texto'], '01/11/2026 a 30/11/2026'), 'portal: novidade do extrato no financeiro', $novX);
+afirmar(array_column(guias_portal_do_caso($at4, $resp), 'id') === [(int)$ga4] && !guias_portal_do_caso($at4, $denOutro), 'portal: lista de comprovantes do caso');
+afirmar(isset(WA_GATILHOS['guia']) && str_contains(wa_modelos_padrao()['guia'], '{codigo}'), 'whatsapp: modelo "guia" editável em Modelos');
+proc_terminate($peG);
+putenv('GRSCAN_PDF_SEM_COMPRESSAO');

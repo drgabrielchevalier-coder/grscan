@@ -512,6 +512,91 @@ function guia_gerar_do_caso(string $tipo, int $atendimentoId, array $post, int $
     return [$id, $erro ? [$erro] : []];
 }
 
+/* ---------- Envio pelo WhatsApp ---------- */
+
+/* Quem pode receber a guia: ['dentista' => [número, saudação, rótulo], 'clinica' => [...]] (só quem tem WhatsApp) */
+function guia_destinos(array $g): array {
+    $r = [];
+    if ($g['dentista_id']) {
+        $st = db()->prepare('SELECT nome, telefone FROM dentistas WHERE id = ?'); $st->execute([(int)$g['dentista_id']]);
+        $d = $st->fetch();
+        $n = $d ? wa_numero((string)$d['telefone']) : '';
+        if ($n !== '') $r['dentista'] = [$n, preg_match('/^dr(a)?\.?\s/iu', $d['nome']) ? $d['nome'] : 'Dr(a). ' . $d['nome'], 'Dentista · ' . telefone_formatado($n)];
+    }
+    $cli = clinica_por_id((int)$g['clinica_id']);
+    $n = wa_numero((string)($cli['telefone'] ?? ''));
+    if ($n !== '' && !(isset($r['dentista']) && $r['dentista'][0] === $n)) $r['clinica'] = [$n, 'equipe ' . $cli['nome'], 'Clínica · ' . telefone_formatado($n)];
+    return $r;
+}
+
+function guia_texto_whatsapp(array $g, string $saudacao): string {
+    $num = $g['atendimento_numero'] ? 'caso ' . $g['atendimento_numero'] : (string)($g['dados']['periodo'] ?? '');
+    return wa_preencher(wa_modelo('guia')['texto'], ['{saudacao}' => $saudacao, '{guia}' => mb_strtolower(GUIA_TIPOS[$g['tipo']] ?? 'guia'),
+        '{nguia}' => guia_numero_fmt((int)$g['id']), '{numero}' => $num, '{codigo}' => $g['codigo'], '{link}' => GUIA_URL_RASTREIO . $g['codigo'],
+        '{clinica}' => (string)$g['clinica_nome']]);
+}
+
+/* Envia o PDF da guia ('dentista' ou 'clinica'). Grava quando e para quem foi e avisa no portal. Devolve [enviado, aviso]. */
+function guia_enviar(int $id, string $para, int $adminId): array {
+    $g = guia_por_id($id);
+    if (!$g) return [false, 'Guia não encontrada.'];
+    if ($g['situacao'] !== 'valida') return [false, 'Só dá para enviar guia válida.'];
+    $arq = guia_caminho($g);
+    if (!$arq) return [false, 'O PDF da guia não foi encontrado.'];
+    $dest = guia_destinos($g);
+    if (!$dest) return [false, 'Nem o dentista nem a clínica têm WhatsApp cadastrado.'];
+    if (!isset($dest[$para])) $para = array_key_first($dest);
+    [$num, $saud] = $dest[$para];
+    if (!wa_configurado()) return [false, 'WhatsApp da GR Scan não conectado: abra o PDF e envie pelo seu WhatsApp.'];
+    [$mid, $e] = wa_enviar_arquivo($num, $arq, guia_nome_arquivo($g), guia_texto_whatsapp($g, $saud),
+        ['gatilho' => 'guia', 'atendimento_id' => $g['atendimento_id'] ? (int)$g['atendimento_id'] : null, 'admin_id' => $adminId]);
+    if (!$mid || $e) return [false, $e ?: 'A guia não foi enviada.'];
+    db()->prepare('UPDATE guias SET enviada_em = ?, enviada_para = ? WHERE id = ?')->execute([agora(), $para, $id]);
+    auditar($adminId, 'guia_enviada', ['guia' => $id, 'para' => $para]);
+    // Novidade no portal (a guia do motoboy é documento de rota: não vai para o portal)
+    $nome = GUIA_TIPOS[$g['tipo']] . ' nº ' . guia_numero_fmt($id);
+    if (in_array($g['tipo'], ['agendamento', 'realizado'], true))
+        portal_novidade((int)$g['clinica_id'], 'caso', $nome . ' do caso ' . $g['atendimento_numero'] . ' disponível.', (int)$g['atendimento_id'], $g['dentista_id'] ? (int)$g['dentista_id'] : null, 'caso.php?id=' . (int)$g['atendimento_id'] . '#comprovantes');
+    elseif ($g['tipo'] === 'extrato')
+        portal_novidade((int)$g['clinica_id'], 'financeiro', $nome . ' (' . ($g['dados']['periodo'] ?? '') . ') disponível.', null, null, 'financeiro.php#extratos');
+    return [true, null];
+}
+
+/* Formulário curto "Enviar no WhatsApp" das listas do painel (escolhe dentista ou clínica) */
+function guia_form_enviar_html(array $g): string {
+    if ($g['situacao'] !== 'valida') return '';
+    $dest = guia_destinos($g);
+    if (!$dest) return '<small class="dica">sem WhatsApp cadastrado</small>';
+    $h = '<form method="post" class="guia-enviar">' . csrf_campo() . '<input type="hidden" name="acao" value="guia_enviar"><input type="hidden" name="guia" value="' . (int)$g['id'] . '">';
+    if (count($dest) > 1) {
+        $h .= '<select name="para" aria-label="Enviar para">';
+        foreach ($dest as $k => $d) $h .= '<option value="' . $k . '">' . h($d[2]) . '</option>';
+        $h .= '</select>';
+    } else $h .= '<input type="hidden" name="para" value="' . h((string)array_key_first($dest)) . '" title="' . h(reset($dest)[2]) . '">';
+    return $h . '<button class="btn btn--line btn--sm" data-guia-enviar="' . (int)$g['id'] . '">' . ($g['enviada_em'] ? 'Enviar de novo' : 'Enviar no WhatsApp') . '</button></form>';
+}
+
+/* ---------- Portal da clínica ---------- */
+
+/* A pessoa do portal pode ver esta guia? Só da própria clínica, só válidas, nunca a do motoboy;
+   extrato só enviado e só para Responsável e Secretaria; Dentista só os casos dele. */
+function guia_portal_pode(array $g, array $u): bool {
+    if ((int)$g['clinica_id'] !== (int)$u['clinica_id'] || $g['situacao'] !== 'valida' || $g['tipo'] === 'motoboy') return false;
+    if ($g['tipo'] === 'extrato') return in_array($u['papel'], ['responsavel', 'secretaria'], true) && $g['enviada_em'] !== null;
+    if (!$g['atendimento_id']) return false;
+    $a = atendimento_por_id((int)$g['atendimento_id']);
+    if (!$a || $a['excluido_em'] !== null) return false;
+    return $u['papel'] !== 'dentista' || (int)$a['dentista_id'] === (int)$u['dentista_id'];
+}
+
+function guias_portal_do_caso(int $atendimentoId, array $u): array {
+    return array_values(array_filter(guias_do_caso($atendimentoId), fn($g) => guia_portal_pode($g, $u)));
+}
+
+function guias_portal_extratos(array $u): array {
+    return array_values(array_filter(guias_da_clinica((int)$u['clinica_id'], 'extrato'), fn($g) => guia_portal_pode($g, $u)));
+}
+
 /* ---------- PDFs ---------- */
 
 function guia_pdf(array $g): string {

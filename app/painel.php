@@ -34,7 +34,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($titulo) . ' · Painel GR Scan</title>'
        . '<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">'
-       . '<link rel="stylesheet" href="painel.css?v=19">'
+       . '<link rel="stylesheet" href="painel.css?v=20">'
        . '</head><body' . ($admin ? ' class="com-menu"' : '') . '>';
     if (!$admin) {
         // Login e instalação: sem menu

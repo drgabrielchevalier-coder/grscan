@@ -3,6 +3,7 @@
    extrato do mês e CSV. Tudo filtrado pela clínica de quem entrou. */
 require __DIR__ . '/../app/portal-layout.php';
 require_once __DIR__ . '/../app/asaas.php';
+require_once __DIR__ . '/../app/guias.php';
 $u = portal_exigir('responsavel', 'secretaria');
 $cid = portal_clinica_id();
 $mes = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($_GET['mes'] ?? '')) ? (string)$_GET['mes'] : date('Y-m');
@@ -21,6 +22,7 @@ if (isset($_GET['pix'])) {
     $pix = in_array($pixDe['status'], ASAAS_ABERTOS, true) ? cobranca_pix($pixDe) : null;
 }
 $abertas = portal_cobrancas_abertas($cid);
+$extratosPdf = guias_portal_extratos($u);
 $totalAberto = array_sum(array_map(fn($c) => (int)$c['valor_centavos'], $abertas));
 $res = portal_financeiro_resumo($cid, $mes);
 $cli = clinica_por_id($cid);
@@ -72,4 +74,13 @@ portal_inicio('Financeiro', $u); ?>
     <td><?= $nfLink ? '<a class="btn btn--line btn--sm" href="' . h($nfLink) . '" target="_blank" rel="noopener">' . portal_icone('baixar') . h($nf) . '</a>' : '<span class="dica">' . h($nf) . '</span>' ?></td></tr>
 <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
+<?php if ($extratosPdf): ?>
+<section class="cartao" id="extratos"><h2>Extratos <em>em PDF</em></h2>
+  <div class="tabela-wrap"><table class="tabela" id="tabela-extratos-pdf"><thead><tr><th>Período</th><th>Dentista</th><th>Enviado</th><th></th></tr></thead><tbody>
+  <?php foreach ($extratosPdf as $g): $dd = json_decode($g['dados_json'], true) ?: []; ?>
+    <tr><td><?= h($dd['periodo'] ?? '') ?></td><td><?= h($dd['dentista'] ?? '') ?></td><td><?= h(date('d/m/Y', strtotime($g['enviada_em']))) ?></td>
+      <td class="num"><a class="btn btn--line btn--sm" href="guia.php?id=<?= (int)$g['id'] ?>" target="_blank" rel="noopener" data-extrato-pdf="<?= (int)$g['id'] ?>"><?= portal_icone('baixar') ?> PDF</a></td></tr>
+  <?php endforeach; ?></tbody></table></div>
+</section>
+<?php endif; ?>
 <?php portal_fim();
