@@ -3,12 +3,14 @@
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/lixeira.php';
 require_once __DIR__ . '/../app/portal.php';
+require_once __DIR__ . '/../app/guias.php';
 $admin = exigir_admin();
 $aid = (int)$admin['id'];
 $erros = [];
 $ok = (string)($_GET['ok'] ?? '');
 $id = isset($_GET['id']) ? (int)$_GET['id'] : null;
 $novo = isset($_GET['novo']);
+$erroExtrato = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verificar();
@@ -22,14 +24,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($acao === 'dentista' && $id) {
         [$did, $erros] = dentista_salvar($id, $_POST, inteiro_ou_null($_POST['dentista_id'] ?? '') ?: null, $aid);
         if ($did) { header('Location: clinicas.php?id=' . $id . '&ok=' . (!empty($_POST['dentista_id']) ? 'dentista_editado' : 'dentista') . '#dentistas', true, 303); exit; }
+    } elseif ($acao === 'extrato_gerar' && $id) {
+        [$gid, $erroExtrato] = guia_gerar_extrato($id, $_POST, $aid);
+        if ($gid) { header('Location: clinicas.php?id=' . $id . '&ok=extrato&guia=' . $gid . '#extrato', true, 303); exit; }
+    } elseif ($acao === 'guia_cancelar' && $id) {
+        $g = guia_por_id((int)($_POST['guia'] ?? 0));
+        if ($g && (int)$g['clinica_id'] === $id && $g['tipo'] === 'extrato') guia_cancelar((int)$g['id'], $aid);
+        header('Location: clinicas.php?id=' . $id . '&ok=extrato_cancelado#extrato', true, 303); exit;
     } elseif ($acao === 'dentista_ativo' && $id) {
         dentista_ativar($id, (int)($_POST['dentista_id'] ?? 0), ($_POST['valor'] ?? '') === '1', $aid);
         header('Location: clinicas.php?id=' . $id . '&ok=dentista#dentistas', true, 303); exit;
     }
 }
 
-$MSG = ['salvo' => 'Cadastro salvo.', 'situacao' => 'Situação atualizada.', 'dentista' => 'Dentistas atualizados.', 'dentista_editado' => 'Dados do dentista salvos.'];
+$MSG = ['salvo' => 'Cadastro salvo.', 'situacao' => 'Situação atualizada.', 'dentista' => 'Dentistas atualizados.', 'dentista_editado' => 'Dados do dentista salvos.', 'extrato' => 'Extrato gerado.', 'extrato_cancelado' => 'Extrato cancelado.'];
 $regioes = regioes_ids();
+
+/* Cartão Extrato: período, dentista e opções; lista dos extratos gerados */
+function cartao_extrato(array $c, array $dentistas, ?array $erro): void {
+    $f = $erro ? $_POST : guia_extrato_form_padrao();
+    $v = fn(string $k) => (string)($f[$k] ?? '');
+    $lista = guias_da_clinica((int)$c['id'], 'extrato');
+    $destaque = (int)($_GET['guia'] ?? 0); ?>
+<section class="cartao" id="extrato">
+  <h2>Extrato do período</h2>
+  <?= $erro ? aviso('O extrato não foi gerado: ' . implode(' ', $erro)) : '' ?>
+  <form method="post" class="form form--linha" id="form-extrato"><?= csrf_campo() ?><input type="hidden" name="acao" value="extrato_gerar">
+    <label>De<input type="date" name="de" id="ex-de" required value="<?= h($v('de')) ?>"></label>
+    <label>Até<input type="date" name="ate" id="ex-ate" required value="<?= h($v('ate')) ?>"></label>
+    <label>Dentista<select name="dentista" id="ex-dentista"><option value="">Todos</option>
+      <?php foreach ($dentistas as $d): ?><option value="<?= (int)$d['id'] ?>"<?= $v('dentista') === (string)$d['id'] ? ' selected' : '' ?>><?= h($d['nome']) ?></option><?php endforeach; ?></select></label>
+    <label class="check"><input type="checkbox" name="mostrar_pacientes" value="1" id="ex-pacientes"<?= $v('mostrar_pacientes') !== '' ? ' checked' : '' ?>> Mostrar pacientes</label>
+    <label class="check"><input type="checkbox" name="mostrar_cobrancas" value="1" id="ex-cobrancas"<?= $v('mostrar_cobrancas') !== '' ? ' checked' : '' ?>> Mostrar cobranças e saldo</label>
+    <label>Observação<input name="obs" id="ex-obs" maxlength="600" value="<?= h($v('obs')) ?>"></label>
+    <button type="submit" class="btn btn--gold" id="ex-gerar">Gerar extrato</button>
+  </form>
+  <?php if ($lista): ?><div class="tabela-wrap"><table class="tabela" id="extratos-lista">
+    <thead><tr><th>Nº</th><th>Período</th><th>Dentista</th><th>Gerado</th><th>Situação</th><th></th></tr></thead><tbody>
+    <?php foreach ($lista as $g): $dd = json_decode($g['dados_json'], true) ?: []; ?><tr data-guia="<?= (int)$g['id'] ?>"<?= $destaque === (int)$g['id'] ? ' class="destaque"' : '' ?>>
+      <td class="nowrap"><?= h(guia_numero_fmt((int)$g['id'])) ?><br><small class="dica"><?= h($g['codigo']) ?></small></td>
+      <td><?= h($dd['periodo'] ?? '') ?></td><td><?= h($dd['dentista'] ?? '') ?></td>
+      <td class="nowrap"><?= h(date('d/m/Y H:i', strtotime($g['criado_em']))) ?><br><small class="dica"><?= h($g['admin_nome'] ?? '') ?></small></td>
+      <td><?= h(GUIA_SITUACOES[$g['situacao']] ?? $g['situacao']) ?></td>
+      <td class="acoes-linha"><a class="btn btn--line btn--sm" data-guia-abrir="<?= (int)$g['id'] ?>" href="atendimentos.php?guia_pdf=<?= (int)$g['id'] ?>" target="_blank" rel="noopener">Abrir / imprimir</a>
+        <?php if ($g['situacao'] === 'valida'): ?><form method="post" class="confirmar" data-pergunta="Cancelar este extrato? O QR passa a mostrar &quot;cancelado&quot;."><?= csrf_campo() ?><input type="hidden" name="acao" value="guia_cancelar"><input type="hidden" name="guia" value="<?= (int)$g['id'] ?>"><button class="btn btn--line btn--sm" data-guia-cancelar="<?= (int)$g['id'] ?>">Cancelar</button></form><?php endif; ?></td></tr>
+    <?php endforeach; ?></tbody></table></div>
+  <?php else: ?><p class="vazio">Nenhum extrato gerado ainda.</p><?php endif; ?>
+</section>
+<?php }
 
 /* Formulário da clínica (novo ou edição); com erro, mostra o que foi digitado */
 function form_clinica(array $c, array $regioes, bool $comErro): void {
@@ -154,6 +196,7 @@ if ($id) {
       <td><span class="status status--<?= h($t['status']) ?>"><?= h(ATD_STATUS[$t['status']] ?? $t['status']) ?></span></td></tr>
   <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
+<?php cartao_extrato($c, $dentistas, $erroExtrato); ?>
 <section class="cartao">
   <form method="post" class="confirmar" data-pergunta="<?= $c['ativo'] ? 'Desativar ' . h($c['nome']) . '? Ela some das listas, mas o histórico fica guardado.' : '' ?>"><?= csrf_campo() ?>
     <input type="hidden" name="acao" value="ativo"><input type="hidden" name="valor" value="<?= $c['ativo'] ? '0' : '1' ?>">

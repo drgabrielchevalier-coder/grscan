@@ -181,6 +181,23 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     ok("CSRF: POST sem token é recusado (403)", r.status() === 403, r.status());
     await foto("gestao-atendimento");
 
+    // ---------- Extrato do período (ficha da clínica) ----------
+    await p.goto(clinicaUrl + "#extrato");
+    ok("extrato: período padrão é o mês atual", (await p.inputValue("#ex-de")) === diaMais(0).slice(0, 8) + "01" && (await p.isChecked("#ex-cobrancas")));
+    const deOk = await p.inputValue("#ex-de"), ateOk = await p.inputValue("#ex-ate");
+    await p.fill("#ex-de", ateOk); await p.fill("#ex-ate", deOk); await p.click("#ex-gerar");
+    ok("extrato: período invertido volta com erro e com o que foi digitado", (await p.textContent("#extrato")).includes("depois do fim") && (await p.inputValue("#ex-de")) === ateOk);
+    await p.fill("#ex-de", deOk); await p.fill("#ex-ate", ateOk); await p.selectOption("#ex-dentista", { label: "Dra. Ana" });
+    await p.click("#ex-gerar"); await p.waitForURL(/ok=extrato/);
+    ok("extrato: gerado e destacado na lista", (await p.locator("#extratos-lista tr.destaque").count()) === 1 && (await p.textContent("#extratos-lista tr.destaque")).includes("Dra. Ana"));
+    const exId = await p.getAttribute("#extratos-lista tr.destaque", "data-guia");
+    const rx = await p.request.get(BASE + "/admin/atendimentos.php?guia_pdf=" + exId);
+    ok("extrato: PDF abre", rx.status() === 200 && /extrato-\d{6}-gr-scan\.pdf/.test(rx.headers()["content-disposition"]));
+    p.once("dialog", (d) => d.accept());
+    await p.click("#extratos-lista tr.destaque [data-guia-cancelar]"); await p.waitForURL(/ok=extrato_cancelado/);
+    ok("extrato: cancelar", (await p.locator("#extratos-lista tbody tr").first().textContent()).includes("Cancelada"));
+    await foto("gestao-extrato");
+
     // ---------- Arquivos do escaneamento e link ----------
     p.on("dialog", (d) => d.accept());
     await p.goto(atdUrl);

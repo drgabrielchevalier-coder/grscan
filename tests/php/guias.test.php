@@ -114,3 +114,53 @@ afirmar(str_contains($pdfm3, '(Item 5 ...)') && !str_contains($pdfm3, 'Item 6') 
 $st = 'cancelado'; db()->prepare('UPDATE atendimentos SET status = ? WHERE id = ?')->execute([$st, $at3]);
 afirmar(guia_gerar_do_caso('motoboy', $at3, $pm, 1)[0] === null, 'motoboy: caso cancelado não gera guia');
 putenv('GRSCAN_PDF_SEM_COMPRESSAO');
+
+// ---------- Etapa 4: extrato do período ----------
+putenv('GRSCAN_PDF_SEM_COMPRESSAO=1');
+[$cx] = clinica_salvar(['nome' => 'Clínica Extrato', 'telefone' => '21 98888-2222', 'documento' => '11.222.333/0001-81'], null, 1); $cx = (int)$cx;
+[$dA] = dentista_salvar($cx, ['nome' => 'Dra. Paula Moura', 'cro' => '111'], null, 1);
+[$dB] = dentista_salvar($cx, ['nome' => 'Dr. Bruno Lima', 'cro' => '222'], null, 1);
+$mk = function (string $quando, $den, string $valor, string $pac) use ($cx) {
+    [$i, $e] = atendimento_criar(['clinica_id' => $cx, 'dentista_id' => $den, 'data_hora' => date('Y-m-d', strtotime('+2 days')) . 'T10:00', 'paciente_ref' => $pac, 'valor' => $valor, 'itens' => [['dente' => '11'], ['dente' => '21']]], 1);
+    if (!$i) throw new RuntimeException(implode(' ', $e));
+    db()->prepare('UPDATE atendimentos SET data_hora = ? WHERE id = ?')->execute([str_replace('T', ' ', $quando) . ':00', (int)$i]); return (int)$i; };
+$x1 = $mk('2026-11-03T10:00', $dA, '250,00', 'A.L.'); $x2 = $mk('2026-11-10T10:00', $dB, '380,00', 'J.P.');
+$x3 = $mk('2026-11-20T10:00', $dA, '650,00', 'C.F.'); $x4 = $mk('2026-12-02T10:00', $dA, '999,00', 'FORA');
+db()->prepare("UPDATE atendimentos SET status = 'cancelado' WHERE id = ?")->execute([$x3]);
+$cob = function (int $atd, int $v, string $venc, string $status, ?string $pago = null) use ($cx) {
+    db()->prepare('INSERT INTO cobrancas (clinica_id, atendimento_id, descricao, valor_centavos, vencimento, status, pago_em, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$cx, $atd, '', $v, $venc, $status, $pago, agora(), agora()]); };
+$futuro = date('Y-m-d', strtotime('+5 days')); $passado = date('Y-m-d', strtotime('-3 days'));
+$cob($x1, 25000, '2026-11-05', 'RECEIVED', '2026-11-04 09:00:00');
+$cob($x2, 38000, '2026-11-12', 'OVERDUE');
+$cob($x1, 10000, '2026-11-15', 'DELETED');
+$cob($x2, 5000, '2026-11-16', 'REFUNDED');
+$cob($x4, 99900, '2026-12-10', 'PENDING');
+$CX = clinica_por_id($cx);
+[$dx, $e] = guia_dados_extrato($CX, ['de' => '2026-11-01', 'ate' => '2026-11-30', 'mostrar_pacientes' => '1', 'mostrar_cobrancas' => '1']);
+afirmar(!$e && count($dx['atendimentos']) === 2 && $dx['atendimentos'][0]['caso'] === atendimento_por_id($x1)['numero'] && $dx['atendimentos'][1]['itens'] === '2 elementos' && $dx['atendimentos'][0]['paciente'] === 'A.L.', 'extrato: atendimentos do período sem os cancelados e sem os de fora', $dx['atendimentos'] ?? $e);
+afirmar(count($dx['cobrancas']) === 3 && $dx['cobrancas'][0]['situacao'] === 'Paga' && $dx['cobrancas'][0]['pago_em'] === '04/11/2026' && $dx['cobrancas'][1]['situacao'] === 'Vencida' && str_starts_with($dx['cobrancas'][0]['descricao'], 'Escaneamento ATD-'), 'extrato: cobranças do período (sem as excluídas), situação e pago em', $dx['cobrancas']);
+afirmar($dx['totais'] === ['servicos' => 63000, 'pago' => 25000, 'vencer' => 0, 'vencido' => 38000, 'saldo' => 38000], 'extrato: totais conferem (estornada fica fora)', $dx['totais']);
+// a vencer x vencida pelo dia de hoje
+$x5 = $mk(date('Y-m-d') . 'T08:00', $dB, '100,00', 'H.J.');
+$cob((int)$x5, 10000, $futuro, 'PENDING'); $cob((int)$x5, 7000, $passado, 'PENDING');
+[$dh] = guia_dados_extrato($CX, ['de' => $passado, 'ate' => $futuro, 'mostrar_cobrancas' => '1']);
+afirmar($dh['totais']['vencer'] === 10000 && $dh['totais']['vencido'] === 7000 && $dh['totais']['saldo'] === 17000 && $dh['atendimentos'][0]['paciente'] === '', 'extrato: em aberto com vencimento passado conta como vencido; pacientes ocultos', $dh['totais']);
+[$db_] = guia_dados_extrato($CX, ['de' => '2026-11-01', 'ate' => '2026-11-30', 'dentista' => (string)$dB, 'mostrar_cobrancas' => '1']);
+afirmar(count($db_['atendimentos']) === 1 && $db_['atendimentos'][0]['dentista'] === 'Dr. Bruno Lima' && count($db_['cobrancas']) === 2 && $db_['totais']['vencido'] === 38000 && $db_['totais']['pago'] === 0 && $db_['dentista'] === 'Dr. Bruno Lima · CRO 222', 'extrato: filtro por dentista', $db_);
+afirmar(count(guia_dados_extrato($CX, ['de' => '2026-11-30', 'ate' => '2026-11-01'])[1]) === 1 && count(guia_dados_extrato($CX, ['de' => '2025-01-01', 'ate' => '2026-11-01'])[1]) === 1
+    && count(guia_dados_extrato($CX, ['de' => 'x', 'ate' => '2026-11-01'])[1]) === 1 && count(guia_dados_extrato($CX, ['de' => '2026-11-01', 'ate' => '2026-11-30', 'dentista' => (string)$did])[1]) === 1, 'extrato: período invertido, maior que 1 ano, data inválida e dentista de outra clínica recusados');
+[$gx, $e] = guia_gerar_extrato($cx, ['de' => '2026-11-01', 'ate' => '2026-11-30', 'mostrar_pacientes' => '1', 'mostrar_cobrancas' => '1', 'obs' => 'Pagamento por Pix.'], 1);
+$GX = guia_por_id((int)$gx); $pdfx = file_get_contents(guia_caminho($GX));
+afirmar($gx && !$e && $GX['tipo'] === 'extrato' && $GX['atendimento_id'] === null && (int)$GX['clinica_id'] === $cx, 'extrato: guia gerada na clínica, sem caso', $e);
+afirmar(str_contains($pdfx, '01/11/2026 a 30/11/2026') && str_contains($pdfx, 'A.L.') && str_contains($pdfx, 'R$ 630,00') && str_contains($pdfx, 'R$ 380,00') && str_contains($pdfx, 'Saldo em aberto') && str_contains($pdfx, '11.222.333/0001-81') && str_contains($pdfx, 'Pix'), 'extrato: PDF com período, paciente, totais, saldo, CNPJ e observação');
+[$gx2] = guia_gerar_extrato($cx, ['de' => '2026-01-01', 'ate' => '2026-01-31'], 1);
+$pdfx2 = file_get_contents(guia_caminho(guia_por_id((int)$gx2)));
+afirmar($gx2 && str_contains($pdfx2, 'Nenhum movimento no per') && !str_contains($pdfx2, 'Saldo em aberto') && !str_contains($pdfx2, 'COBRAN'), 'extrato: período vazio gera "Nenhum movimento"; sem cobranças não mostra saldo');
+afirmar(guia_por_id((int)$gx)['situacao'] === 'valida' && count(guias_da_clinica($cx, 'extrato')) === 2, 'extrato: extratos não se substituem');
+// muitas linhas: quebra de página com cabeçalho repetido
+for ($i = 0; $i < 45; $i++) $mk('2026-10-' . sprintf('%02d', 1 + $i % 28) . 'T09:00', $dA, '100,00', 'P.' . chr(65 + $i % 26) . '.');
+[$gx3] = guia_gerar_extrato($cx, ['de' => '2026-10-01', 'ate' => '2026-10-31', 'mostrar_cobrancas' => '1'], 1);
+$pdfx3 = file_get_contents(guia_caminho(guia_por_id((int)$gx3)));
+afirmar(preg_match_all('/\/Type \/Page\b/', $pdfx3) >= 2 && substr_count($pdfx3, '(Dentista)') >= 2 && str_contains($pdfx3, 'R$ 4.500,00'), 'extrato: várias páginas, cabeçalho da tabela repetido e total');
+putenv('GRSCAN_PDF_SEM_COMPRESSAO');

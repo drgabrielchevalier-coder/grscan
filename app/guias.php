@@ -349,6 +349,119 @@ function guia_pdf_motoboy(GuiaPDF $p, array $g): void {
     $p->SetXY(91, 147); $p->SetFont('Helvetica', '', 6.5); $p->cor(GUIA_SUAVE); $p->Cell(28, 3, $p->t('✂ corte aqui'), 0, 0, 'C');
 }
 
+/* ---------- Extrato do período (ficha da clínica) ---------- */
+
+function guia_extrato_form_padrao(): array {
+    return ['de' => date('Y-m-01'), 'ate' => date('Y-m-t'), 'dentista' => '', 'mostrar_pacientes' => '1', 'mostrar_cobrancas' => '1', 'obs' => ''];
+}
+
+/* Situação da cobrança no extrato e o grupo dela nos totais (pago, vencer, vencido ou fora) */
+function guia_extrato_situacao(array $c): array {
+    if (in_array($c['status'], ASAAS_PAGOS, true)) return ['Paga', 'pago'];
+    if (in_array($c['status'], ASAAS_ABERTOS, true))
+        return $c['status'] === 'OVERDUE' || $c['vencimento'] < date('Y-m-d') ? ['Vencida', 'vencido'] : ['A vencer', 'vencer'];
+    return [ASAAS_STATUS[$c['status']] ?? $c['status'], 'fora'];
+}
+
+/* Monta o extrato: atendimentos (menos os cancelados) e cobranças com vencimento no período. Devolve [dados, erros] */
+function guia_dados_extrato(array $cli, array $p): array {
+    $e = [];
+    $data = function (string $k) use ($p) { $v = (string)($p[$k] ?? ''); $d = DateTime::createFromFormat('!Y-m-d', $v); return $d && $d->format('Y-m-d') === $v ? $v : ''; };
+    $de = $data('de'); $ate = $data('ate');
+    if ($de === '' || $ate === '') $e[] = 'Informe o período (de e até).';
+    elseif ($de > $ate) $e[] = 'O início do período é depois do fim.';
+    elseif ((strtotime($ate) - strtotime($de)) / 86400 > 366) $e[] = 'O período pode ter no máximo 1 ano.';
+    $dent = null;
+    $did = (int)($p['dentista'] ?? 0);
+    if ($did) {
+        $st = db()->prepare('SELECT id, nome, cro FROM dentistas WHERE id = ? AND clinica_id = ?'); $st->execute([$did, (int)$cli['id']]);
+        $dent = $st->fetch() ?: null;
+        if (!$dent) $e[] = 'Dentista não encontrado nesta clínica.';
+    }
+    if ($e) return [[], $e];
+    $mostrarPac = !empty($p['mostrar_pacientes']); $mostrarCob = !empty($p['mostrar_cobrancas']);
+    $w = $did ? ' AND t.dentista_id = ?' : '';
+    $st = db()->prepare("SELECT t.id, t.numero, t.data_hora, t.paciente_ref, t.valor_centavos, d.nome AS dentista_nome FROM atendimentos t LEFT JOIN dentistas d ON d.id = t.dentista_id
+        WHERE t.clinica_id = ? AND t.excluido_em IS NULL AND t.status <> 'cancelado' AND substr(t.data_hora, 1, 10) BETWEEN ? AND ?$w ORDER BY t.data_hora, t.id");
+    $st->execute($did ? [(int)$cli['id'], $de, $ate, $did] : [(int)$cli['id'], $de, $ate]);
+    $atds = []; $servicos = 0;
+    foreach ($st->fetchAll() as $t) {
+        $n = count(atendimento_itens((int)$t['id']));
+        $servicos += (int)$t['valor_centavos'];
+        $atds[] = ['data' => date('d/m', strtotime($t['data_hora'])), 'caso' => (string)$t['numero'], 'dentista' => (string)($t['dentista_nome'] ?? ''),
+            'paciente' => $mostrarPac ? (string)$t['paciente_ref'] : '', 'itens' => $n ? $n . ($n === 1 ? ' elemento' : ' elementos') : '',
+            'valor' => $t['valor_centavos'] === null ? null : (int)$t['valor_centavos']];
+    }
+    $cobs = []; $tot = ['servicos' => $servicos, 'pago' => 0, 'vencer' => 0, 'vencido' => 0];
+    if ($mostrarCob) {
+        $st = db()->prepare("SELECT b.*, t.numero AS atendimento_numero FROM cobrancas b LEFT JOIN atendimentos t ON t.id = b.atendimento_id
+            WHERE b.clinica_id = ? AND b.status <> 'DELETED' AND b.vencimento BETWEEN ? AND ?" . ($did ? ' AND t.dentista_id = ?' : '') . ' ORDER BY b.vencimento, b.id');
+        $st->execute($did ? [(int)$cli['id'], $de, $ate, $did] : [(int)$cli['id'], $de, $ate]);
+        foreach ($st->fetchAll() as $c) {
+            [$sit, $grupo] = guia_extrato_situacao($c);
+            if (isset($tot[$grupo])) $tot[$grupo] += (int)$c['valor_centavos'];
+            $cobs[] = ['descricao' => $c['descricao'] !== '' ? $c['descricao'] : 'Escaneamento' . ($c['atendimento_numero'] ? ' ' . $c['atendimento_numero'] : ''),
+                'vencimento' => date('d/m/Y', strtotime($c['vencimento'])), 'valor' => (int)$c['valor_centavos'], 'situacao' => $sit,
+                'pago_em' => $grupo === 'pago' && $c['pago_em'] ? date('d/m/Y', strtotime($c['pago_em'])) : '—'];
+        }
+    }
+    $tot['saldo'] = $tot['vencer'] + $tot['vencido'];
+    return [[
+        'de' => $de, 'ate' => $ate, 'periodo' => date('d/m/Y', strtotime($de)) . ' a ' . date('d/m/Y', strtotime($ate)),
+        'clinica' => (string)$cli['nome'], 'clinica_documento' => $cli['documento'] !== '' ? documento_formatado($cli['documento']) : '',
+        'dentista' => $dent ? $dent['nome'] . ($dent['cro'] !== '' ? ' · CRO ' . $dent['cro'] : '') : 'Todos',
+        'mostrar_pacientes' => $mostrarPac, 'mostrar_cobrancas' => $mostrarCob,
+        'atendimentos' => $atds, 'cobrancas' => $cobs, 'totais' => $tot,
+        'obs' => texto(str_replace("\r\n", "\n", (string)($p['obs'] ?? '')), 600),
+    ], []];
+}
+
+/* Gera o extrato da clínica a partir do formulário. Devolve [id|null, erros] */
+function guia_gerar_extrato(int $clinicaId, array $post, int $adminId): array {
+    $cli = clinica_por_id($clinicaId);
+    if (!$cli) return [null, ['Clínica não encontrada.']];
+    [$d, $e] = guia_dados_extrato($cli, $post);
+    if ($e) return [null, $e];
+    [$id, $erro] = guia_criar('extrato', ['clinica_id' => $clinicaId, 'atendimento_id' => null, 'dentista_id' => ((int)($post['dentista'] ?? 0)) ?: null], $d, $adminId);
+    return [$id, $erro ? [$erro] : []];
+}
+
+function guia_pdf_extrato(GuiaPDF $p, array $g): void {
+    $d = $g['dados'];
+    $y = $p->cabecalho(GUIA_TIPOS['extrato'], $d['periodo'], (int)$g['id'], (string)$g['codigo']);
+    $y = $p->campos([['Clínica', $d['clinica'] . ($d['clinica_documento'] !== '' ? ' · ' . $d['clinica_documento'] : ''), 120], ['Dentista', $d['dentista'], 60]], $y);
+    $y = $p->secao('Atendimentos', $y + 6);
+    if ($d['atendimentos']) {
+        $pac = $d['mostrar_pacientes'];
+        $cab = $pac ? ['Data', 'Caso', 'Dentista', 'Paciente', 'Itens', 'Valor'] : ['Data', 'Caso', 'Dentista', 'Itens', 'Valor'];
+        $larg = $pac ? [18, 32, 50, 25, 30, 25] : [18, 32, 70, 35, 25];
+        $y = $p->tabela($cab, $larg, array_map(function ($a) use ($pac) {
+            $l = [$a['data'], $a['caso'], $a['dentista'] ?: '-'];
+            if ($pac) $l[] = $a['paciente'] ?: '-';
+            return array_merge($l, [$a['itens'] ?: '-', $a['valor'] === null ? '-' : guia_brl((int)$a['valor'])]);
+        }, $d['atendimentos']), $y, [count($cab) - 1 => 'R']);
+    } else $y = $p->texto('Nenhum movimento no período.', $y, 9, 'I');
+    if ($d['mostrar_cobrancas']) {
+        $y = $p->secao('Cobranças', $y + 6);
+        if ($d['cobrancas']) $y = $p->tabela(['Descrição', 'Vencimento', 'Valor', 'Situação', 'Pago em'], [66, 28, 28, 30, 28],
+            array_map(fn($c) => [$c['descricao'], $c['vencimento'], guia_brl((int)$c['valor']), $c['situacao'], $c['pago_em']], $d['cobrancas']), $y, [2 => 'R', 3 => 'C', 4 => 'C']);
+        else $y = $p->texto('Nenhuma cobrança com vencimento no período.', $y, 9, 'I');
+    }
+    if ($d['obs'] !== '') { $y = $p->secao('Observações', $y + 6); $y = $p->texto($d['obs'], $y); }
+    $t = $d['totais'];
+    $linhas = [['Serviços no período', $t['servicos']]];
+    if ($d['mostrar_cobrancas']) $linhas = array_merge($linhas, [['Pago', $t['pago']], ['Em aberto a vencer', $t['vencer']], ['Vencido', $t['vencido']]]);
+    $y = $p->garantir($y + 8, count($linhas) * 6 + ($d['mostrar_cobrancas'] ? 12 : 0));
+    foreach ($linhas as [$k, $v]) {
+        $p->SetXY(115, $y); $p->SetFont('Helvetica', '', 9); $p->cor(GUIA_SUAVE); $p->Cell(45, 6, $p->t($k));
+        $p->cor(GUIA_TINTA); $p->Cell(35, 6, $p->t(guia_brl((int)$v)), 0, 0, 'R'); $y += 6;
+    }
+    if ($d['mostrar_cobrancas']) {
+        $p->cor(GUIA_OURO, 'F'); $p->Rect(115, $y + 1, 80, 9, 'F'); $p->SetXY(117, $y + 2.5); $p->SetFont('Helvetica', 'B', 10); $p->SetTextColor(255, 255, 255);
+        $p->Cell(43, 6, $p->t('Saldo em aberto')); $p->Cell(33, 6, $p->t(guia_brl((int)$t['saldo'])), 0, 0, 'R');
+    }
+}
+
 /* ---------- Gerar, substituir, cancelar ---------- */
 
 /* Grava a guia e o PDF. $ref: ['clinica_id', 'atendimento_id', 'dentista_id']. Devolve [id|null, erro] */
