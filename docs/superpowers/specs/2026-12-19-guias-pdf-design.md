@@ -91,6 +91,48 @@ No rodapé: "Gerada por <nome do admin>" e página X/Y.
 - **Busca no painel:** campo "Rastrear guia" para digitar o código (ou colar o link lido pelo celular) e ir direto à guia e ao caso.
 - **Proteção:** a página tem limite de consultas por IP e não aparece no Google (`noindex`). Código inválido ou inexistente recebe a mesma resposta "Guia não encontrada".
 
+## Campos: de onde vem cada informação da guia
+
+**Regra geral:** todo botão "Gerar guia" abre antes um **formulário já preenchido** com os dados do sistema. Tudo pode ser corrigido ou completado ali, em texto livre ou por seleção, antes de gerar. O que for mudado nesse formulário vale **só para aquela guia** (fica na cópia `dados_json`) e não altera o caso nem o cadastro. Para corrigir de vez, o caminho é o cadastro, e o formulário mostra um link "editar no cadastro".
+
+| Informação na guia | De onde vem hoje | Campo para inserir/corrigir | Situação |
+|---|---|---|---|
+| Nome, descrição, telefone, site, CNPJ e endereço da GR Scan (cabeçalho e rodapé) | escrito no código | **Sistema → Guias** (só o master), texto livre | **novo** |
+| Aviso do agendamento ("Precisa remarcar?…") | escrito no código | Sistema → Guias, texto livre, e no formulário da guia | **novo** |
+| Texto da linha de assinatura ("Recebi(emos) o serviço acima") | escrito no código | Sistema → Guias, texto livre | **novo** |
+| Caso nº | gerado pelo sistema | não editável (é a referência) | ok |
+| Data e hora do atendimento | Caso → data/hora | ficha do caso; no formulário da guia | ok |
+| "Realizado em" | evento de status "realizado" | formulário do comprovante (data/hora) | **novo no formulário** |
+| Paciente (iniciais) | Caso → paciente | ficha do caso; no formulário, opção **mostrar / não mostrar** | ok + seleção |
+| Clínica, CNPJ/CPF | Clínicas → nome, documento | cadastro da clínica | ok |
+| Dentista e CRO | Clínicas → dentistas (nome, CRO) | cadastro do dentista; seleção no caso | ok |
+| Telefone | clínica ou dentista | no formulário: **seleção** telefone da clínica / do dentista / outro (texto) | **novo no formulário** |
+| Endereço do atendimento | Caso → endereço (texto) ou o da clínica | ficha do caso; no formulário | ok |
+| Endereço completo (rua, nº, complemento, bairro, cidade, UF, CEP) da clínica | Clínicas (campos separados, CEP preenche o resto) | cadastro da clínica | ok |
+| Endereço completo do **laboratório** | Laboratórios → só um campo de texto | **Laboratórios: rua, nº, complemento, bairro, cidade, UF, CEP (com busca do CEP) e contato/responsável** | **novo** |
+| Itens: dente, implante/conexão/plataforma, scan body, TiBase | Caso → itens | ficha do caso (a plataforma passa a sair na guia junto com a conexão) | ok |
+| Observações | Caso → observações | ficha do caso; no formulário, campo "Observação desta guia" | ok + texto livre |
+| Valor | Caso → valor | ficha do caso; no formulário, opção **mostrar / não mostrar valores** | ok + seleção |
+| Descrição do valor ("Escaneamento (3 elementos) + deslocamento") | não existe | **Caso: "Descrição do valor"** (texto livre; vazio = gerada sozinha: "Escaneamento (N elementos)", e "+ deslocamento" quando o orçamento tiver deslocamento) | **novo** |
+| Laboratório que recebeu os arquivos | Caso → laboratório | ficha do caso | ok |
+| Arquivos enviados em | link de download gerado | formulário do comprovante (data/hora) | **novo no formulário** |
+| Formato dos arquivos (STL, PLY…) | extensões dos arquivos enviados | formulário: **seleção múltipla** STL / PLY / OBJ / ZIP / PDF, já marcada pelos arquivos | **novo no formulário** |
+| Situação da cobrança | Cobranças | automática; o formulário pode esconder (junto com os valores) | ok |
+| Motoboy: Entrega ou Coleta | — | formulário: **seleção** | novo (já no plano) |
+| Motoboy: destinatário | — | formulário: **seleção** clínica do caso / laboratório do caso / **outro** (nome livre) | novo, com a opção "outro" |
+| Motoboy: endereço em campos separados | clínica ou laboratório | formulário: rua, nº, complemento, bairro, cidade, UF, CEP (com busca do CEP) | novo (já no plano) |
+| Motoboy: data e período | — | formulário: data + **seleção** M (manhã) / T (tarde) / horário livre (texto) | novo |
+| Motoboy: o que levar/coletar | — | formulário: texto livre + **atalhos** (moldagem, modelo, componentes, scan bodies, documentos) que entram no texto | novo |
+| Extrato: período e dentista | — | formulário: datas + **seleção** do dentista + opções mostrar pacientes / mostrar cobranças | novo |
+| Assinatura, nome de quem recebeu, data/hora | — | preenchidos à mão no papel | — |
+
+**Alterações em tabelas existentes (para sua aprovação):**
+- `laboratorios`: colunas novas `cep`, `numero`, `complemento`, `bairro`, `cidade`, `uf`, `contato`. O campo `endereco` continua sendo a rua.
+- `atendimentos`: coluna nova `valor_descricao`.
+- Tabela nova `guias_config` (uma linha só) para os dados da GR Scan e os textos fixos das guias.
+
+Tudo é criado pelo próprio sistema ao abrir (como as outras colunas), sem apagar nem mudar nada do que existe.
+
 ## Onde aparece no sistema
 
 **Ficha do caso** (`admin/atendimentos.php`), cartão **"Guias"**:
