@@ -462,6 +462,36 @@ function db_migrar_gestao(PDO $pdo): void {
     // Laboratórios: endereço
     $cols = db_colunas($pdo, 'laboratorios');
     if (!in_array('endereco', $cols, true)) db_coluna_garantir($pdo, 'laboratorios', 'endereco', "TEXT NOT NULL DEFAULT ''");
+    // Laboratórios: endereço em partes (guia do motoboy) e contato
+    foreach (['cep', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'contato'] as $col)
+        if (!in_array($col, $cols, true)) db_coluna_garantir($pdo, 'laboratorios', $col, "TEXT NOT NULL DEFAULT ''");
+    // Atendimentos: descrição do valor nas guias (vazio = gerada sozinha)
+    if (!in_array('valor_descricao', db_colunas($pdo, 'atendimentos'), true)) db_coluna_garantir($pdo, 'atendimentos', 'valor_descricao', "TEXT NOT NULL DEFAULT ''");
+    // Guias e comprovantes em PDF: cópia dos dados no momento da geração (dados_json) e código de rastreio do QR
+    db_ddl($pdo, "CREATE TABLE IF NOT EXISTS guias (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        codigo TEXT NOT NULL UNIQUE,
+        tipo TEXT NOT NULL,
+        clinica_id INTEGER NOT NULL REFERENCES clinicas(id),
+        atendimento_id INTEGER REFERENCES atendimentos(id) ON DELETE SET NULL,
+        dentista_id INTEGER REFERENCES dentistas(id) ON DELETE SET NULL,
+        situacao TEXT NOT NULL DEFAULT 'valida',
+        substituida_por INTEGER,
+        dados_json TEXT NOT NULL,
+        arquivo TEXT NOT NULL DEFAULT '',
+        criado_por INTEGER REFERENCES admins(id),
+        criado_em TEXT NOT NULL,
+        enviada_em TEXT,
+        enviada_para TEXT NOT NULL DEFAULT ''
+    )");
+    db_ddl($pdo, 'CREATE INDEX IF NOT EXISTS guias_atendimento ON guias(atendimento_id)');
+    db_ddl($pdo, 'CREATE INDEX IF NOT EXISTS guias_clinica ON guias(clinica_id)');
+    // Guias: dados da GR Scan e textos fixos (uma linha só; sem linha = valores-padrão)
+    db_ddl($pdo, "CREATE TABLE IF NOT EXISTS guias_config (
+        id INTEGER PRIMARY KEY,
+        empresa TEXT NOT NULL DEFAULT '', descricao TEXT NOT NULL DEFAULT '', telefone TEXT NOT NULL DEFAULT '', site TEXT NOT NULL DEFAULT '',
+        documento TEXT NOT NULL DEFAULT '', endereco TEXT NOT NULL DEFAULT '', aviso_agendamento TEXT NOT NULL DEFAULT '', texto_recebimento TEXT NOT NULL DEFAULT '',
+        atualizado_em TEXT NOT NULL DEFAULT '')");
     db_sementes($pdo);
     // Lixeira: cada item excluído guarda quando e em qual exclusão (para restaurar tudo que saiu junto)
     foreach (['orcamentos', 'atendimentos', 'clinicas', 'dentistas', 'laboratorios'] as $t) {

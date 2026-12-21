@@ -252,6 +252,22 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     ok("sininho: zera depois de ver", (await resp.locator("#portal-sino b").count()) === 0);
 
     // ---------- Dentista: entra com código, vê só os dele ----------
+    // ---------- Comprovantes e extratos em PDF (guias) ----------
+    const gu = JSON.parse(php(`require_once '${RAIZ}/app/guias.php';
+      $f = fn($t, $id) => guia_gerar_do_caso($t, $id, $t === 'motoboy' ? ['visita_tipo' => 'coleta', 'nome' => 'Clínica', 'endereco' => 'Rua A', 'data' => date('Y-m-d'), 'periodo' => 'M', 'o_que' => 'Moldagem'] : guia_form_padrao($t, atendimento_por_id($id)), 1)[0];
+      $r = $f('realizado', ${ids.c139}); $m = $f('motoboy', ${ids.c139}); $ag = $f('realizado', ${ids.c142}); // o SB-0142 já foi realizado nos testes acima
+      [$x] = guia_gerar_extrato(${ids.a}, ['de' => date('Y-m-01'), 'ate' => date('Y-m-t'), 'mostrar_cobrancas' => '1'], 1);
+      [$x2] = guia_gerar_extrato(${ids.a}, ['de' => date('Y-m-01'), 'ate' => date('Y-m-t')], 1);
+      db()->prepare('UPDATE guias SET enviada_em = ? WHERE id = ?')->execute([agora(), $x]);
+      echo json_encode(['r' => $r, 'm' => $m, 'ag' => $ag, 'x' => $x, 'x2' => $x2]);`));
+    await resp.goto(BASE + "/clinica/caso.php?id=" + ids.c139);
+    ok("comprovantes: caso mostra o de escaneamento, sem a guia do motoboy", (await resp.locator("#tabela-comprovantes tbody tr").count()) === 1 && (await resp.textContent("#comprovantes")).includes("Comprovante de escaneamento"));
+    const gpdf = await resp.request.get(BASE + "/clinica/guia.php?id=" + gu.r);
+    ok("comprovantes: PDF baixa", gpdf.status() === 200 && (await gpdf.body()).subarray(0, 5).toString() === "%PDF-" && /comprovante-escaneamento-\d{6}-gr-scan\.pdf/.test(gpdf.headers()["content-disposition"]));
+    ok("comprovantes: guia do motoboy dá 404 no portal", (await resp.request.get(BASE + "/clinica/guia.php?id=" + gu.m)).status() === 404);
+    await resp.goto(BASE + "/clinica/financeiro.php");
+    ok("extratos: Financeiro lista só o extrato enviado", (await resp.locator("#tabela-extratos-pdf tbody tr").count()) === 1 && (await resp.getAttribute("#tabela-extratos-pdf a", "href")) === "guia.php?id=" + gu.x);
+    ok("extratos: extrato não enviado dá 404", (await resp.request.get(BASE + "/clinica/guia.php?id=" + gu.x2)).status() === 404);
     const dent = await novaPagina({ ...require("playwright").devices["iPhone 13"] });
     await dent.goto(BASE + "/clinica/entrar.php?modo=codigo");
     await dent.fill("#login", "(21) 98888-7777"); await dent.click("#pedir-codigo");
@@ -274,6 +290,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     ok("celular: pedir sem rolagem lateral", (await dent.locator("#slots a").count()) > 0 && await dent.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await foto(dent, "portal-pedir-celular");
     ok("dentista: nota fiscal dá 404", (await dent.request.get(BASE + "/clinica/nota.php?id=" + fin.pdf)).status() === 404);
+    ok("dentista: comprovante do caso dela abre; de outro caso e extrato dão 404", (await dent.request.get(BASE + "/clinica/guia.php?id=" + gu.ag)).status() === 200 && (await dent.request.get(BASE + "/clinica/guia.php?id=" + gu.r)).status() === 404 && (await dent.request.get(BASE + "/clinica/guia.php?id=" + gu.x)).status() === 404);
     ok("dentista: Financeiro dá 404", (await dent.request.get(BASE + "/clinica/financeiro.php")).status() === 404);
     const r3 = await dent.request.get(BASE + "/clinica/equipe.php", { maxRedirects: 0 });
     ok("dentista: Equipe dá 404", r3.status() === 404);
@@ -293,6 +310,7 @@ const ultima = () => mensagens().slice(-1)[0] || {};
     const rec = await outra.textContent("#recentes");
     ok("isolamento: clínica B vê só os casos dela", rec.includes("OR-0007") && !rec.includes("SB-0142"));
     ok("isolamento: clínica B não baixa a nota da A", (await outra.request.get(BASE + "/clinica/nota.php?id=" + fin.pdf)).status() === 404);
+    ok("isolamento: clínica B não baixa comprovante nem extrato da A", (await outra.request.get(BASE + "/clinica/guia.php?id=" + gu.r)).status() === 404 && (await outra.request.get(BASE + "/clinica/guia.php?id=" + gu.x)).status() === 404);
     ok("isolamento: clínica B não abre o Pix da A", (await outra.request.get(BASE + "/clinica/financeiro.php?pix=" + fin.aberta)).status() === 404);
     ok("isolamento: clínica B não abre caso nem arquivo da A", (await outra.request.get(BASE + "/clinica/caso.php?id=" + ids.c139)).status() === 404 && (await outra.request.get(BASE + "/clinica/baixar.php?id=" + ids.arq)).status() === 404);
     await outra.goto(BASE + "/clinica/equipe.php?editar=1");

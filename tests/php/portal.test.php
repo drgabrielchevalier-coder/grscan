@@ -188,8 +188,11 @@ $fakeG = [date('Y-m-d') => $HG];
 for ($i = 1, $t = strtotime('tomorrow'); count($fakeG) < 11; $t = strtotime('+1 day', $t)) if ((int)date('N', $t) <= 5) $fakeG[date('Y-m-d', $t)] = $HG;
 putenv('GRSCAN_PORTAL_HORARIOS=' . json_encode($fakeG));
 $livres = portal_horarios_livres(clinica_por_id((int)$cA));
-$dia1 = array_key_first($livres);
-afirmar(count($livres) === 8 && $dia1 > date('Y-m-d') && $livres[$dia1] === $HG, 'pedir: horários vêm do Google Agenda, a partir de amanhã, 8 dias', $livres);
+// Casos criados acima podem ocupar horários de algum dia (regra dos 90 min): o teste usa o primeiro dia com a grade completa
+$cheios = array_keys(array_filter($livres, fn($h) => $h === $HG));
+$dia1 = $cheios[0] ?? array_key_first($livres);
+$sub = !array_filter($livres, fn($h) => array_diff($h, $HG));
+afirmar(count($livres) === 8 && array_key_first($livres) > date('Y-m-d') && $sub && $cheios, 'pedir: horários vêm do Google Agenda, a partir de amanhã, 8 dias', $livres);
 $uResp = portal_usuario_por_id((int)$r); $uDent = portal_usuario_por_id((int)$dent);
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00"], $uResp);
 afirmar(!$x && str_contains(implode(' ', $e), 'iniciais') && str_contains(implode(' ', $e), 'escaneado'), 'pedir: sem paciente nem procedimento é recusado', $e);

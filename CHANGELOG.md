@@ -1,5 +1,25 @@
 # Registro de alterações — GR Scan
 
+## 2.27 — 20/12/2026 — Guias e comprovantes em PDF, com QR Code de rastreio
+- **Quatro guias em PDF**, geradas pelo painel:
+  - **comprovante de agendamento** e **comprovante de escaneamento**, no cartão **Guias e comprovantes** da ficha do caso;
+  - **guia do motoboy** (entrega ou coleta), também no caso: uma folha A4 com 2 vias (GR Scan e cliente), sem paciente e sem valores;
+  - **extrato do período**, na ficha da clínica: atendimentos, cobranças e totais (pago, a vencer, vencido e saldo em aberto), com filtro por dentista.
+- **Tudo editável antes de gerar:** o formulário já vem com os dados do caso e o que mudar ali vale só para aquela guia.
+  A guia guarda uma cópia dos dados, então editar o caso depois não muda uma guia já gerada.
+- **Código e QR Code de rastreio** (como no Prótea): cada guia tem um código `GR` + 10 caracteres e um QR que abre
+  `grscan.implantstore.com.br/guia/?c=…`. A página mostra só tipo, nº, data, caso, clínica e situação (válida,
+  substituída ou cancelada); nunca paciente, valores, telefone, endereço ou itens. Os detalhes pedem login.
+- **Rastrear guia** no início do painel e na lista de atendimentos: digite o código ou cole o link lido do QR.
+- **Enviar no WhatsApp:** o PDF vai como documento para o dentista do caso ou para a clínica, com o código de rastreio.
+  O texto fica em WhatsApp → Mensagens automáticas ("Guia ou comprovante em PDF").
+- **Portal da clínica:** os comprovantes aparecem no caso e os extratos enviados no Financeiro. A guia do motoboy não vai para o portal.
+- **Cadastros:**
+  - laboratórios com CEP (busca o endereço), número, complemento, bairro, cidade, UF e contato;
+  - "Descrição do valor" no atendimento;
+  - em Sistema → Guias (só master): nome, telefone, site, CNPJ, endereço e textos que saem nas guias, com prévia do PDF.
+- **Banco de dados:** tabelas novas `guias` e `guias_config` e colunas novas em `laboratorios` e `atendimentos`. São criadas sozinhas na primeira abertura do painel.
+
 ## 2.26 — 19/12/2026 — Correção da CSP do painel
 - A CSP básica que a 2.25 pôs no `.htaccess` substituía, no servidor, a CSP rígida que o painel e o portal mandam pelo PHP.
   Agora a CSP do site público vai numa meta tag do `index.html` e o painel/portal voltam a usar só a CSP rígida.

@@ -16,11 +16,12 @@ const WA_GATILHOS = [
     'arquivos' => 'Arquivos disponíveis (ao gerar o link)',
     'cobranca' => 'Cobrança (link de pagamento e Pix)',
     'nf' => 'Nota fiscal emitida',
+    'guia' => 'Guia ou comprovante em PDF (envio pelo painel)',
 ];
-/* Modelos que não dependem de um atendimento (usados pelas cobranças do Asaas) */
-const WA_GATILHOS_FINANCEIRO = ['cobranca', 'nf'];
+/* Modelos que não dependem de um atendimento (cobranças do Asaas e guias em PDF) */
+const WA_GATILHOS_FINANCEIRO = ['cobranca', 'nf', 'guia'];
 const WA_CAMPOS = ['{saudacao}', '{dentista}', '{clinica}', '{numero}', '{data}', '{hora}', '{quando}', '{endereco}', '{paciente}', '{componentes}', '{link}', '{validade}', '{data_anterior}',
-    '{descricao}', '{valor}', '{vencimento}', '{pagamento}', '{pix}', '{nf}'];
+    '{descricao}', '{valor}', '{vencimento}', '{pagamento}', '{pix}', '{nf}', '{guia}', '{nguia}', '{codigo}'];
 
 function wa_modelos_padrao(): array {
     $ass = "\n\nAtenciosamente,\n*Equipe GR Scan*\nEscaneamento intraoral iTero";
@@ -31,6 +32,7 @@ function wa_modelos_padrao(): array {
         'cancelado' => "Olá, {saudacao}.\n\nInformamos que o escaneamento intraoral do atendimento *{numero}* ({data} às {hora}, paciente {paciente}) foi cancelado.\n\nQuando quiser reagendar, basta responder esta mensagem." . $ass,
         'arquivos' => "Olá, {saudacao}.\n\nInformamos que os arquivos do escaneamento intraoral estão disponíveis para download.\n\n*Atendimento:* {numero}\n*Data do escaneamento:* {data}\n*Clínica:* {clinica}\n*Paciente:* {paciente}\n{componentes}\n*Download:* {link}\nLink válido até {validade}.\n\nRecomendamos baixar e conferir os arquivos assim que possível. Em caso de dúvida ou necessidade de novo envio, estamos à disposição por este canal." . $ass,
         'cobranca' => "Olá, {saudacao}.\n\nSegue a cobrança da GR Scan:\n\n*Referente a:* {descricao}\n*Valor:* {valor}\n*Vencimento:* {vencimento}\n\n*Pagar por Pix, boleto ou cartão:* {pagamento}\n{pix}\nApós o pagamento, a nota fiscal é enviada por aqui. Qualquer dúvida, estamos à disposição." . $ass,
+        'guia' => "Olá, {saudacao}.\n\nSegue {guia} nº {nguia} ({numero}), em PDF anexo.\n\n*Código de rastreio:* {codigo}\nConfira em {link}" . $ass,
         'nf' => "Olá, {saudacao}.\n\nRecebemos o pagamento de {valor} referente a {descricao}. Obrigado!\n\n*Nota fiscal:* {nf}\n\nQualquer dúvida, estamos à disposição." . $ass,
     ];
 }

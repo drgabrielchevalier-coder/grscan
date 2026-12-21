@@ -124,6 +124,11 @@ function lixeira_apagar(int $exclusaoId, ?int $adminId): bool {
     $orcs = $ids('SELECT id FROM orcamentos WHERE exclusao_id = ?', [$exclusaoId]);
     $labs = $ids('SELECT id FROM laboratorios WHERE exclusao_id = ?', [$exclusaoId]);
     $arquivosDisco = [];
+    $guiasDisco = []; // PDFs das guias que saem junto (caso ou clínica apagados de vez)
+    $pegarGuias = function (string $where) use ($pdo, &$guiasDisco) {
+        foreach ($pdo->query("SELECT arquivo FROM guias WHERE $where")->fetchAll(PDO::FETCH_COLUMN) as $a) if ($a !== '' && !str_contains($a, '..')) $guiasDisco[] = $a;
+        $pdo->exec("DELETE FROM guias WHERE $where");
+    };
     $pdo->exec('BEGIN IMMEDIATE');
     try {
         if ($atds) {
@@ -132,6 +137,7 @@ function lixeira_apagar(int $exclusaoId, ?int $adminId): bool {
             $pdo->exec("DELETE FROM downloads WHERE arquivo_id IN (SELECT id FROM arquivos WHERE atendimento_id IN ($L)) OR link_id IN (SELECT id FROM links_download WHERE atendimento_id IN ($L))");
             $pdo->exec("DELETE FROM links_download WHERE atendimento_id IN ($L)");
             $pdo->exec("DELETE FROM portal_novidades WHERE atendimento_id IN ($L)");
+            $pegarGuias("atendimento_id IN ($L)");
             $pdo->exec("DELETE FROM arquivos WHERE atendimento_id IN ($L)");
             $pdo->exec("INSERT OR IGNORE INTO numeros_apagados (numero) SELECT numero FROM atendimentos WHERE id IN ($L)");
             $pdo->exec("DELETE FROM atendimentos WHERE id IN ($L)");
@@ -149,6 +155,7 @@ function lixeira_apagar(int $exclusaoId, ?int $adminId): bool {
             if ($tab === 'dentistas') { // portal: o acesso do dentista apagado fica bloqueado
                 $pdo->exec("UPDATE portal_novidades SET dentista_id = NULL WHERE dentista_id IN ($L)");
                 $pdo->exec("UPDATE portal_usuarios SET dentista_id = NULL, ativo = 0 WHERE dentista_id IN ($L)");
+                $pdo->exec("UPDATE guias SET dentista_id = NULL WHERE dentista_id IN ($L)");
             }
             $pdo->exec("UPDATE atendimentos SET obs = trim(obs || char(10) || '$rot: ' || (SELECT nome FROM $tab x WHERE x.id = atendimentos.$col) || ' (cadastro apagado)'), $col = NULL WHERE $col IN ($L)");
             $pdo->exec("DELETE FROM $tab WHERE id IN ($L)");
@@ -159,6 +166,7 @@ function lixeira_apagar(int $exclusaoId, ?int $adminId): bool {
             $pdo->exec("DELETE FROM portal_links WHERE usuario_id IN (SELECT id FROM portal_usuarios WHERE clinica_id IN ($L))");
             $pdo->exec("DELETE FROM portal_codigos WHERE usuario_id IN (SELECT id FROM portal_usuarios WHERE clinica_id IN ($L))");
             $pdo->exec("DELETE FROM portal_usuarios WHERE clinica_id IN ($L)");
+            $pegarGuias("clinica_id IN ($L)");
             $pdo->exec("DELETE FROM clinicas WHERE id IN ($L)");
         }
         $pdo->prepare('DELETE FROM exclusoes WHERE id = ?')->execute([$exclusaoId]);
@@ -172,6 +180,7 @@ function lixeira_apagar(int $exclusaoId, ?int $adminId): bool {
         throw $e;
     }
     foreach ($arquivosDisco as $f) @unlink(arquivo_caminho_completo($f));
+    foreach ($guiasDisco as $a) @unlink(pasta_dados() . '/guias/' . $a);
     foreach ($atds as $a) @rmdir(pasta_arquivos() . '/' . $a);
     auditar($adminId, 'lixeira_apagar', ['tipo' => $ex['tipo'], 'id' => (int)$ex['item_id'], 'descricao' => $ex['descricao'], 'automatico' => $adminId === null]);
     return true;

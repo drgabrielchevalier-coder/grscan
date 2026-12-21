@@ -72,6 +72,19 @@ function atendimento_numero_novo(): string {
     return sprintf('ATD-%s-%05d', $ano, $n);
 }
 
+/* Descrição do valor nas guias: a digitada no caso ou "Escaneamento (N elementos)" (+ deslocamento, se o orçamento cobrou) */
+function atendimento_valor_descricao(array $a, ?array $itens = null): string {
+    if (trim((string)($a['valor_descricao'] ?? '')) !== '') return trim((string)$a['valor_descricao']);
+    $n = count($itens ?? atendimento_itens((int)$a['id']));
+    $t = 'Escaneamento' . ($n ? ' (' . $n . ($n === 1 ? ' elemento)' : ' elementos)') : '');
+    if (!empty($a['orcamento_id'])) {
+        $st = db()->prepare('SELECT calculo_json FROM orcamentos WHERE id = ?'); $st->execute([(int)$a['orcamento_id']]);
+        foreach ((json_decode((string)$st->fetchColumn(), true)['itens'] ?? []) as $it)
+            if (($it['tipo'] ?? '') === 'deslocamento' && (int)($it['total'] ?? 0) > 0) { $t .= ' + deslocamento'; break; }
+    }
+    return $t;
+}
+
 /* Valida os campos comuns de criar/editar. Devolve [dados, erros] */
 function atendimento_validar(array $d): array {
     $e = [];
@@ -82,6 +95,7 @@ function atendimento_validar(array $d): array {
         'data_hora' => data_hora_normalizar($d['data_hora'] ?? ''),
         'endereco' => texto($d['endereco'] ?? '', 240),
         'obs' => texto($d['obs'] ?? '', 2000),
+        'valor_descricao' => texto($d['valor_descricao'] ?? '', 160),
     ];
     [$c['paciente_ref'], $ep] = paciente_ref_validar($d['paciente_ref'] ?? '');
     if ($ep) $e[] = $ep;

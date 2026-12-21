@@ -34,7 +34,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($titulo) . ' · Painel GR Scan</title>'
        . '<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">'
-       . '<link rel="stylesheet" href="painel.css?v=18">'
+       . '<link rel="stylesheet" href="painel.css?v=20">'
        . '</head><body' . ($admin ? ' class="com-menu"' : '') . '>';
     if (!$admin) {
         // Login e instalação: sem menu
@@ -76,7 +76,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
             . $link('cobrancas.php', 'Cobranças e NF', '') . $breve('Financeiro', 'B5'))
         . $grupo('Integrações', 'integracoes', ['whatsapp.php'], str_replace('<span>WhatsApp</span>', '<span>WhatsApp</span><span class="wa-badge" id="wa-nav-badge"' . ($naoLidas ? '' : ' hidden') . '>' . $naoLidas . '</span>', $link('whatsapp.php', 'WhatsApp', ''))
             . $breve('Estoque de componentes', 'B5'))
-        . $grupo('Sistema', 'sistema', ['administradores.php', 'lixeira.php', 'whatsapp-config.php', 'asaas-config.php', 'banco.php', 'agenda-diagnostico.php'], ($master ? $link('administradores.php', 'Administradores', '') . $link('whatsapp-config.php', 'WhatsApp · conexão', '') . $link('asaas-config.php', 'Asaas', '') . $link('banco.php', 'Banco de dados', '') . $link('agenda-diagnostico.php', 'Diagnóstico da agenda', '') : '') . $link('lixeira.php', 'Lixeira', ''));
+        . $grupo('Sistema', 'sistema', ['administradores.php', 'lixeira.php', 'whatsapp-config.php', 'asaas-config.php', 'banco.php', 'agenda-diagnostico.php', 'guias-config.php'], ($master ? $link('administradores.php', 'Administradores', '') . $link('whatsapp-config.php', 'WhatsApp · conexão', '') . $link('asaas-config.php', 'Asaas', '') . $link('banco.php', 'Banco de dados', '') . $link('guias-config.php', 'Guias', '') . $link('agenda-diagnostico.php', 'Diagnóstico da agenda', '') : '') . $link('lixeira.php', 'Lixeira', ''));
     $partes = preg_split('/\s+/', trim($admin['nome'])) ?: ['?'];
     $iniciais = mb_strtoupper(mb_substr($partes[0], 0, 1) . (count($partes) > 1 ? mb_substr(end($partes), 0, 1) : ''));
     $DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -103,7 +103,7 @@ function painel_inicio(string $titulo, ?array $admin = null): void {
 function painel_fim(): void {
     echo '</main>';
     if (!empty($GLOBALS['__com_menu'])) echo '<footer class="rodape">GR Scan <span>•</span> escaneamento intraoral iTero</footer></div>';
-    echo '<script src="painel.js?v=9"></script></body></html>';
+    echo '<script src="painel.js?v=11"></script></body></html>';
 }
 
 function aviso(string $txt, string $tipo = 'erro'): string {

@@ -2,6 +2,7 @@
 require __DIR__ . '/../app/painel.php';
 require __DIR__ . '/../app/precos.php';
 require __DIR__ . '/../app/atendimentos.php';
+require_once __DIR__ . '/../app/guias.php';
 $admin = exigir_admin();
 
 $hoje = date('Y-m-d');
@@ -30,6 +31,7 @@ $falhasTotal = array_sum(array_map(fn($f) => (int)$f['n'], $falhas));
 painel_inicio('Início', $admin);
 ?>
 <h1>Painel GR Scan</h1>
+<?= guia_form_rastrear_html() ?>
 <?php if ($pedidos): ?><p class="aviso aviso--marca" id="aviso-pedidos"><a href="atendimentos.php?status=pre_agendado&amp;de=<?= h(date('Y-m-d', strtotime('-1 year'))) ?>&amp;ate=<?= h(date('Y-m-d', strtotime('+1 year'))) ?>"><?= $pedidos === 1 ? '1 pedido de escaneamento aguarda confirmação' : $pedidos . ' pedidos de escaneamento aguardam confirmação' ?> →</a></p><?php endif; ?>
 <?php if ($falhasTotal >= 5): ?><p class="aviso" id="aviso-falhas-login"><?= $falhasTotal ?> tentativas de entrada com erro nas últimas 24 h (painel e portal)<?php if (count($falhas) === 1): ?>, todas do IP <?= h((string)$falhas[0]['ip']) ?><?php else: ?>, de <?= count($falhas) ?> IPs; o que mais errou foi <?= h((string)$falhas[0]['ip']) ?> (<?= (int)$falhas[0]['n'] ?>)<?php endif; ?>. Depois de <?= LOGIN_FALHAS_MAX ?> erros em <?= LOGIN_BLOQUEIO_MIN ?> minutos o IP fica bloqueado por <?= LOGIN_BLOQUEIO_MIN ?> minutos.</p><?php endif; ?>
 <div class="kpis">

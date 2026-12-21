@@ -92,6 +92,16 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     await p.goto(BASE + "/admin/laboratorios.php");
     await p.fill("[name=nome]", "Lab Prótese RJ"); await p.click("button >> text=Cadastrar laboratório");
     ok("laboratório: cadastrado", (await p.textContent("table")).includes("Lab Prótese RJ"));
+    // endereço em partes, com a busca do CEP (resposta do servidor simulada aqui)
+    await p.route("**/consulta.php?cep=*", (r) => r.fulfill({ json: { ok: true, endereco: "Avenida das Américas", bairro: "Barra da Tijuca", cidade: "Rio de Janeiro", uf: "RJ", fonte: "teste" } }));
+    await p.click("text=Lab Prótese RJ");
+    await p.fill("#lab-contato", "Ana (recepção)"); await p.fill("#lab-cep", "22640102");
+    await p.waitForFunction(() => document.getElementById("lab-bairro").value === "Barra da Tijuca");
+    ok("laboratório: CEP preenche rua, bairro, cidade e UF", (await p.inputValue("#lab-endereco")) === "Avenida das Américas" && (await p.inputValue("#lab-uf")) === "RJ" && (await p.inputValue("#lab-cep")) === "22640-102");
+    await p.fill("#lab-numero", "3500"); await p.fill("#lab-complemento", "Sala 310");
+    await p.click("button >> text=Salvar");
+    ok("laboratório: endereço completo na lista", (await p.textContent("table")).includes("Avenida das Américas, 3500, Sala 310 · Barra da Tijuca · Rio de Janeiro/RJ · CEP 22640-102"));
+    await p.unroute("**/consulta.php?cep=*");
 
     // ---------- Atendimento ----------
     const amanha = diaMais(1);
@@ -115,8 +125,54 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     ok("atendimento: criado com número ATD-", /ATD-\d{4}-00001/.test(await p.textContent("h1")));
     ok("atendimento: aviso de componente de outra marca", (await p.textContent(".aviso--marca")).includes("1 implante(s)") && (await p.locator("section.cartao tr.outra-marca").count()) === 1);
     ok("status: agendado só oferece Confirmar e Cancelar", JSON.stringify(await p.$$eval("[data-status]", (x) => x.map((e) => e.dataset.status))) === '["confirmado","cancelado"]');
+    // ---------- Guias: comprovante de agendamento ----------
+    ok("guias: agendado oferece o comprovante de agendamento, não o de escaneamento", (await p.locator("#guia-agendamento").count()) === 1 && (await p.locator("#guia-realizado").count()) === 0);
+    await p.click("#guia-agendamento");
+    ok("guias: formulário já vem com os dados do caso", (await p.inputValue("#ga-paciente")) === "M.S." && (await p.inputValue("#ga-valor")) === "385,00" && (await p.inputValue("#ga-valor-desc")) === "Escaneamento (2 elementos)" && (await p.inputValue("#ga-tel-de")) === "clinica"); // a Dra. Ana não tem telefone: vai o da clínica
+    await p.fill("#ga-obs", "Portaria: avisar a recepção."); await p.fill("#ga-data", "");
+    await p.click("#ga-gerar");
+    ok("guias: o navegador exige a data", /atendimentos\.php\?id=\d+$/.test(p.url()) || !(await p.url()).includes("ok=guia"));
+    await p.fill("#ga-data", amanha + "T10:30"); await p.click("#ga-gerar"); await p.waitForURL(/ok=guia/);
+    ok("guias: gerada e destacada na lista", (await p.locator("#guias-lista tr.destaque").count()) === 1 && (await p.textContent("#guias-lista")).includes("Comprovante de agendamento"));
+    const gId = await p.getAttribute("#guias-lista tr.destaque", "data-guia");
+    const r0 = await p.request.get(BASE + "/admin/atendimentos.php?guia_pdf=" + gId);
+    ok("guias: abrir entrega o PDF", r0.status() === 200 && (await r0.body()).subarray(0, 5).toString() === "%PDF-" && /inline; filename="comprovante-agendamento-\d{6}-gr-scan\.pdf"/.test(r0.headers()["content-disposition"]));
+    await p.click("#guia-agendamento"); await p.click("#ga-gerar"); await p.waitForURL(/ok=guia/);
+    ok("guias: gerar de novo substitui a anterior", (await p.textContent("#guias-lista")).includes("Substituída pela"));
     await p.click("[data-status=confirmado]"); await p.waitForURL(/ok=status/);
     await p.click("[data-status=realizado]"); await p.waitForURL(/ok=status/);
+    await p.click("#guia-realizado");
+    ok("guias: realizado traz laboratório e situação da cobrança", (await p.inputValue("#gr-lab")) === "Lab Prótese RJ" && (await p.inputValue("#gr-cobranca")) === "Ainda não cobrado");
+    await p.click("#gr-gerar"); await p.waitForURL(/ok=guia/);
+    ok("guias: comprovante de escaneamento gerado", (await p.textContent("#guias-lista")).includes("Comprovante de escaneamento"));
+    p.once("dialog", (d) => d.accept());
+    await p.click("#guias-lista tr.destaque [data-guia-cancelar]"); await p.waitForURL(/ok=guia_cancelada/);
+    ok("guias: cancelar", (await p.locator("#guias-lista tbody tr").first().textContent()).includes("Cancelada"));
+    // ---------- Guias: motoboy ----------
+    await p.click("#guia-motoboy");
+    ok("motoboy: começa na clínica do caso, hoje", (await p.inputValue("#gm-destino")) === "clinica" && (await p.inputValue("#gm-nome")).includes("Dra. Ana") && (await p.inputValue("#gm-data")) === diaMais(0));
+    await p.selectOption("#gm-destino", "laboratorio");
+    ok("motoboy: escolher o laboratório preenche nome e endereço do cadastro", (await p.inputValue("#gm-nome")).startsWith("Lab Prótese RJ") && (await p.inputValue("#gm-endereco")) === "Avenida das Américas" && (await p.inputValue("#gm-numero")) === "3500" && (await p.inputValue("#gm-cep")) === "22640-102");
+    await p.selectOption("#gm-destino", "outro");
+    ok("motoboy: \"outro\" limpa para digitar", (await p.inputValue("#gm-nome")) === "" && (await p.inputValue("#gm-endereco")) === "");
+    await p.route("**/consulta.php?cep=*", (r) => r.fulfill({ json: { ok: true, endereco: "Rua da Assembleia", bairro: "Centro", cidade: "Rio de Janeiro", uf: "RJ", fonte: "teste" } }));
+    await p.fill("#gm-cep", "20011000");
+    await p.waitForFunction(() => document.getElementById("gm-bairro").value === "Centro");
+    await p.unroute("**/consulta.php?cep=*");
+    ok("motoboy: CEP preenche o endereço", (await p.inputValue("#gm-endereco")) === "Rua da Assembleia" && (await p.inputValue("#gm-uf")) === "RJ");
+    await p.fill("#gm-nome", "Protético Paulo"); await p.fill("#gm-numero", "10");
+    await p.click("[data-atalho='Moldagem']"); await p.click("[data-atalho='Scan bodies']");
+    ok("motoboy: atalhos entram no texto", (await p.inputValue("#gm-oque")) === "Moldagem; Scan bodies");
+    await p.check("#gm-entrega"); await p.selectOption("#gm-periodo", "T");
+    if (SHOTS) await p.locator("#guia-form-motoboy").screenshot({ path: path.join(SHOTS, "gestao-guia-motoboy.png") });
+    await p.click("#gm-gerar"); await p.waitForURL(/ok=guia/);
+    ok("motoboy: guia gerada com Entrega e período", (await p.textContent("#guias-lista tr.destaque")).includes("Guia do motoboy") && (await p.textContent("#guias-lista tr.destaque")).includes("Entrega ·") && (await p.textContent("#guias-lista tr.destaque")).includes("T (tarde)"));
+    const gmId = await p.getAttribute("#guias-lista tr.destaque", "data-guia");
+    await p.click("#guias-lista tr.destaque [data-guia-enviar]"); await p.waitForLoadState();
+    ok("guias: sem WhatsApp conectado, enviar avisa para usar o PDF", (await p.textContent("#guias")).includes("não conectado"));
+
+    const rm = await p.request.get(BASE + "/admin/atendimentos.php?guia_pdf=" + gmId);
+    ok("motoboy: PDF abre", rm.status() === 200 && /guia-motoboy-\d{6}-gr-scan\.pdf/.test(rm.headers()["content-disposition"]));
     ok("status: confirmado → realizado", (await p.textContent("h1")).includes("Realizado"));
     ok("status: realizado não oferece cancelar (transição inválida sem botão)", (await p.locator("[data-status=cancelado]").count()) === 0);
     ok("linha do tempo: 3 eventos", (await p.locator(".linha-tempo li").count()) === 3);
@@ -127,6 +183,54 @@ const diaMais = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-C
     r = await p.request.post(atdUrl, { form: { acao: "status", para: "arquivos_enviados" } });
     ok("CSRF: POST sem token é recusado (403)", r.status() === 403, r.status());
     await foto("gestao-atendimento");
+
+    // ---------- Rastreio: página pública /guia/ e "Rastrear guia" no painel ----------
+    await p.goto(atdUrl + "#guias");
+    const codigos = await p.$$eval("#guias-lista tbody tr", (rs) => rs.map((r) => ({ id: r.dataset.guia, codigo: r.querySelector("td small").textContent.trim(), txt: r.textContent })));
+    const gAg = codigos.find((c) => c.txt.includes("Comprovante de agendamento") && c.txt.includes("Válida"));
+    const gSub = codigos.find((c) => c.txt.includes("Substituída"));
+    const gMot = codigos.find((c) => c.txt.includes("Guia do motoboy"));
+    const pubG = await (await b.newContext({ viewport: { width: 390, height: 760 } })).newPage();
+    const rg = await pubG.goto(BASE + "/guia/?c=" + gAg.codigo.toLowerCase());
+    const htmlG = await pubG.content();
+    ok("rastreio: página abre sem login e mostra tipo, código, caso e clínica", rg.status() === 200 && htmlG.includes("Comprovante de agendamento") && htmlG.includes(gAg.codigo) && /ATD-\d{4}-00001/.test(htmlG) && htmlG.includes("Clínica Sorriso") && (await pubG.textContent("#situacao")).startsWith("Válida"));
+    ok("rastreio: sem paciente, valores, telefone, endereço nem observação", !htmlG.includes("M.S.") && !htmlG.includes("R$") && !htmlG.includes("385") && !htmlG.includes("Portaria") && !htmlG.includes("99999-0000") && !htmlG.includes("Américas"), htmlG.slice(0, 200));
+    if (SHOTS) await pubG.screenshot({ path: path.join(SHOTS, "guia-rastreio.png"), fullPage: true });
+    ok("rastreio: sem rolagem lateral no celular", await pubG.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    ok("rastreio: cabeçalhos rígidos", /script-src 'none'/.test(rg.headers()["content-security-policy"]) && rg.headers()["x-robots-tag"].includes("noindex") && rg.headers()["referrer-policy"] === "no-referrer");
+    ok("rastreio: botões pedem login", (await pubG.getAttribute("#abrir-painel", "href")).includes("/admin/atendimentos.php?id=") && (await pubG.getAttribute("#abrir-portal", "href")).includes("/clinica/caso.php?id="));
+    await pubG.click("#abrir-painel"); await pubG.waitForLoadState();
+    ok("rastreio: Abrir no painel sem login vai para a entrada", /admin\/(entrar|login)/.test(pubG.url()) || (await pubG.content()).includes("senha"), pubG.url());
+    await pubG.goto(BASE + "/guia/?c=" + gSub.codigo);
+    ok("rastreio: guia substituída mostra a nova", (await pubG.textContent("#situacao")).includes("Substituída pela nº"));
+    await pubG.goto(BASE + "/guia/?c=" + gMot.codigo);
+    ok("rastreio: motoboy mostra Entrega e período, sem portal", (await pubG.textContent("#dados")).includes("Entrega · ") && (await pubG.textContent("#dados")).includes("T (tarde)") && (await pubG.locator("#abrir-portal").count()) === 0 && !(await pubG.content()).includes("Protético Paulo") && !(await pubG.content()).includes("Assembleia"));
+    const r404g = await pubG.goto(BASE + "/guia/?c=GR2222222222");
+    ok("rastreio: código inexistente dá 404", r404g.status() === 404 && (await pubG.textContent("h1")).includes("Guia não encontrada"));
+    await pubG.context().close();
+    await p.goto(BASE + "/admin/index.php");
+    await p.fill("#rastrear-codigo", BASE + "/guia/?c=" + gMot.codigo.toLowerCase()); await p.click("#rastrear button");
+    await p.waitForURL(/atendimentos\.php\?id=\d+&guia=\d+/);
+    ok("rastrear no painel: link colado leva ao caso com a guia destacada", (await p.getAttribute("#guias-lista tr.destaque", "data-guia")) === gMot.id);
+    await p.goto(BASE + "/admin/atendimentos.php"); await p.fill("#rastrear-codigo", "GR2222222222"); await p.click("#rastrear button");
+    ok("rastrear no painel: código desconhecido avisa", (await p.textContent("main")).includes("Guia não encontrada"));
+
+    // ---------- Extrato do período (ficha da clínica) ----------
+    await p.goto(clinicaUrl + "#extrato");
+    ok("extrato: período padrão é o mês atual", (await p.inputValue("#ex-de")) === diaMais(0).slice(0, 8) + "01" && (await p.isChecked("#ex-cobrancas")));
+    const deOk = await p.inputValue("#ex-de"), ateOk = await p.inputValue("#ex-ate");
+    await p.fill("#ex-de", ateOk); await p.fill("#ex-ate", deOk); await p.click("#ex-gerar");
+    ok("extrato: período invertido volta com erro e com o que foi digitado", (await p.textContent("#extrato")).includes("depois do fim") && (await p.inputValue("#ex-de")) === ateOk);
+    await p.fill("#ex-de", deOk); await p.fill("#ex-ate", ateOk); await p.selectOption("#ex-dentista", { label: "Dra. Ana" });
+    await p.click("#ex-gerar"); await p.waitForURL(/ok=extrato/);
+    ok("extrato: gerado e destacado na lista", (await p.locator("#extratos-lista tr.destaque").count()) === 1 && (await p.textContent("#extratos-lista tr.destaque")).includes("Dra. Ana"));
+    const exId = await p.getAttribute("#extratos-lista tr.destaque", "data-guia");
+    const rx = await p.request.get(BASE + "/admin/atendimentos.php?guia_pdf=" + exId);
+    ok("extrato: PDF abre", rx.status() === 200 && /extrato-\d{6}-gr-scan\.pdf/.test(rx.headers()["content-disposition"]));
+    p.once("dialog", (d) => d.accept());
+    await p.click("#extratos-lista tr.destaque [data-guia-cancelar]"); await p.waitForURL(/ok=extrato_cancelado/);
+    ok("extrato: cancelar", (await p.locator("#extratos-lista tbody tr").first().textContent()).includes("Cancelada"));
+    await foto("gestao-extrato");
 
     // ---------- Arquivos do escaneamento e link ----------
     p.on("dialog", (d) => d.accept());

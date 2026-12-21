@@ -312,3 +312,49 @@ document.querySelectorAll("[data-copiar]").forEach(function (b) {
     }).catch(function () { docFeito = ""; status(stDoc, "Não foi possível consultar o CNPJ agora. Preencha à mão.", "erro"); });
   });
 })();
+
+/* Busca do CEP genérica: <input data-cep="prefixo"> preenche prefixo-endereco, -bairro, -cidade e -uf
+   (laboratórios e guia do motoboy). A consulta é feita pelo servidor (consulta.php). */
+(function () {
+  document.querySelectorAll("input[data-cep]").forEach(function (cep) {
+    var pre = cep.getAttribute("data-cep"), $ = function (s) { return document.getElementById(pre + "-" + s); };
+    var st = $("cep-status"), feito = String(cep.value).replace(/\D/g, "");
+    var aviso = function (t, tipo) { if (st) { st.textContent = t; st.className = "dica consulta-status" + (tipo ? " consulta-status--" + tipo : ""); } };
+    cep.addEventListener("input", function () {
+      var d = String(cep.value).replace(/\D/g, "").slice(0, 8);
+      cep.value = d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
+      if (d.length !== 8 || d === feito) return;
+      feito = d; aviso("Buscando o endereço…");
+      fetch((cep.getAttribute("data-cep-url") || "consulta.php") + "?cep=" + d, { headers: { Accept: "application/json" }, credentials: "same-origin" })
+        .then(function (r) { return r.json(); }).then(function (r) {
+          if (!r.ok) { aviso(r.erro || "CEP não encontrado.", "erro"); return; }
+          [["endereco", r.endereco], ["bairro", r.bairro], ["cidade", r.cidade], ["uf", r.uf]].forEach(function (p) { var el = $(p[0]); if (el && p[1]) el.value = p[1]; });
+          aviso("Endereço encontrado. Confira e informe o número.", "ok");
+          var n = $("numero"); if (n) n.focus();
+        }).catch(function () { feito = ""; aviso("Não foi possível consultar o CEP agora. Preencha o endereço à mão.", "erro"); });
+    });
+  });
+})();
+
+/* Guia do motoboy: trocar o destino preenche nome, telefone e endereço do cadastro; atalhos entram no texto */
+(function () {
+  var f = document.querySelector("form[data-guia-form=motoboy]");
+  if (!f) return;
+  var destinos = {}; try { destinos = JSON.parse(f.getAttribute("data-destinos") || "{}"); } catch (e) {}
+  var sel = document.getElementById("gm-destino");
+  if (sel) sel.addEventListener("change", function () {
+    var d = destinos[sel.value]; if (!d) return;
+    ["nome", "telefone", "cep", "endereco", "numero", "complemento", "bairro", "cidade", "uf"].forEach(function (k) {
+      var el = document.getElementById("gm-" + k); if (el) el.value = d[k] || "";
+    });
+    var st = document.getElementById("gm-cep-status"); if (st) st.textContent = "";
+  });
+  var txt = document.getElementById("gm-oque");
+  f.querySelectorAll("[data-atalho]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var v = txt.value.replace(/\s+$/, ""), x = b.getAttribute("data-atalho");
+      txt.value = v ? v + (/[.;,]$/.test(v) ? " " : "; ") + x : x;
+      txt.focus();
+    });
+  });
+})();

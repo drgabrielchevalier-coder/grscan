@@ -139,6 +139,17 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.dblclick('#whatsapp [data-wa-gatilho="vespera"]'); await p.waitForURL(/#whatsapp/); await p.waitForLoadState();
     ok("clique duplo: o mesmo lembrete não sai de novo em 30 s", envios().length === antes3 + 1 && (await p.textContent("main")).includes("acabou de ser enviada"), envios().length - antes3);
 
+    // ---------- Guia em PDF pelo WhatsApp ----------
+    await p.goto(atdUrl + "#guias"); await p.click("#guia-agendamento"); await p.click("#ga-gerar"); await p.waitForURL(/ok=guia/);
+    ok("guia: lista oferece dentista ou clínica", (await p.$$eval("#guias-lista tr.destaque select[name=para] option", (o) => o.map((x) => x.value))).join() === "dentista,clinica");
+    const antesG = envios().length;
+    await p.selectOption("#guias-lista tr.destaque select[name=para]", "clinica");
+    await p.click("#guias-lista tr.destaque [data-guia-enviar]"); await p.waitForURL(/ok=guia_enviada/);
+    const evG = envios().slice(antesG);
+    ok("guia: PDF enviado para a clínica com o código de rastreio", evG.length === 1 && evG[0].number === "552133334444" && evG[0].mediatype === "document" && /^comprovante-agendamento-\d{6}-gr-scan\.pdf$/.test(evG[0].fileName) && /GR[2-9A-Z]{10}/.test(evG[0].caption), JSON.stringify(evG).slice(0, 300));
+    ok("guia: lista mostra enviada e oferece enviar de novo", !(await p.textContent("#guias-lista tbody tr:first-child td:nth-child(5)")).includes("—") && (await p.textContent("#guias-lista [data-guia-enviar]")).includes("Enviar de novo"));
+    ok("guia: aparece no histórico do WhatsApp da ficha", (await p.textContent("#whatsapp")).includes("Guia ou comprovante"));
+
     // ---------- Webhook: mensagem recebida ----------
     const token = (fs.readFileSync(path.join(EVO, "chamadas.log"), "utf8").match(/webhook\.php\?t=([0-9a-f]{48})/) || [])[1];
     const post = (corpo) => p.request.post(BASE + "/whatsapp/webhook.php?t=" + token, { data: corpo });
