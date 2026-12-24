@@ -199,9 +199,9 @@ afirmar(!$x && str_contains(implode(' ', $e), 'iniciais') && str_contains(implod
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 07:00", 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
 afirmar(!$x && str_contains(implode(' ', $e), 'não está mais livre'), 'pedir: horário fora da grade é recusado');
 [$x, $e] = portal_pedido_criar(['dia' => date('Y-m-d', strtotime('next sunday')), 'periodo' => 'manha', 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
-afirmar(!$x && str_contains(implode(' ', $e), 'domingos'), 'pedir: domingo é recusado');
-[$x, $e] = portal_pedido_criar(['dia' => date('Y-m-d', strtotime('next saturday')), 'periodo' => 'tarde', 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
-afirmar(!$x && str_contains(implode(' ', $e), 'só de manhã'), 'pedir: sábado à tarde é recusado');
+afirmar(!$x && str_contains(implode(' ', $e), 'segunda a sexta'), 'pedir: domingo é recusado');
+[$x, $e] = portal_pedido_criar(['dia' => date('Y-m-d', strtotime('next saturday')), 'periodo' => 'manha', 'paciente' => 'JS', 'procedimento' => 'coroas'], $uResp);
+afirmar(!$x && str_contains(implode(' ', $e), 'segunda a sexta'), 'pedir: sábado é recusado');
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'implantes_multiplos', 'implantes' => '7'], $uResp);
 afirmar(!$x && str_contains(implode(' ', $e), '2 a 4'), 'pedir: nº de implantes fora da faixa é recusado');
 [$x, $e] = portal_pedido_criar(['quando' => "$dia1 08:00", 'paciente' => 'JS', 'procedimento' => 'coroas', 'dentista_id' => $dB], $uResp);

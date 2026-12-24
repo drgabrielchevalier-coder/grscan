@@ -1,5 +1,5 @@
 // Versão do deploy: não editar à mão (ver CLAUDE.md)
-var GRSCAN_VERSAO = "2.28";
+var GRSCAN_VERSAO = "2.29";
 
 /* ============================================================
    CONFIGURAÇÃO — edite apenas este bloco
@@ -854,7 +854,7 @@ document.documentElement.classList.remove("no-js");
   // Cena 3D de escaneamento (Three.js) só carrega quando se aproxima da tela
   const scan = $("#scanscene");
   if (scan) {
-    const loadScene = () => import("./assets/cena-escaneamento.js?v=2.28").catch((e) => { console.warn("Cena 3D indisponível:", e); scan.classList.add("is-fallback"); });
+    const loadScene = () => import("./assets/cena-escaneamento.js?v=2.29").catch((e) => { console.warn("Cena 3D indisponível:", e); scan.classList.add("is-fallback"); });
     if ("IntersectionObserver" in window) {
       const tio = new IntersectionObserver((es) => { if (es[0].isIntersecting) { tio.disconnect(); loadScene(); } }, { rootMargin: "500px 0px" });
       tio.observe(scan);

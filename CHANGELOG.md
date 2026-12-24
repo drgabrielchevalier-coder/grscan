@@ -1,5 +1,9 @@
 # Registro de alterações — GR Scan
 
+## 2.29 — 24/12/2026 — Agenda só de segunda a sexta
+- O sábado saiu do expediente (`agenda-config.php`): site e atendente virtual do WhatsApp só oferecem horários de segunda a sexta.
+- No portal, "Prefiro que a GR Scan sugira" recusa sábado e domingo.
+
 ## 2.28 — 24/12/2026 — Visual claro e Ver em 3D
 - **Visual claro** (fundo branco, dourado mantido) na página inicial, em `entrar/`, em `convite/`, no portal e na página de arquivos.
   O estilo novo fica em `claro.css` + `claro.js` (página inicial, por cima de `styles.css` e `script.js`) e em `clinica/portal-claro.css` (portal, por cima de `portal.css`).

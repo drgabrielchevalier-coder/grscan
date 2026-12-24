@@ -633,8 +633,7 @@ function portal_pedido_validar(array $d, int $clinicaId, ?int $dentistaFixo): ar
         $dia = (string)($d['dia'] ?? ''); $per = (string)($d['periodo'] ?? '');
         $min = date('Y-m-d', strtotime('tomorrow')); $max = date('Y-m-d', strtotime('+60 days'));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dia) || !strtotime($dia) || $dia < $min || $dia > $max) $e[] = 'Escolha um horário livre ou um dia (de amanhã até 60 dias).';
-        elseif ((int)date('N', strtotime($dia)) === 7) $e[] = 'Não atendemos aos domingos.';
-        elseif ((int)date('N', strtotime($dia)) === 6 && ($d['periodo'] ?? '') === 'tarde') $e[] = 'Aos sábados atendemos só de manhã.';
+        elseif ((int)date('N', strtotime($dia)) >= 6) $e[] = 'Atendemos de segunda a sexta. Escolha outro dia.';
         if (!isset(PORTAL_PERIODOS[$per])) $e[] = 'Escolha manhã ou tarde.';
         if (!$e) { $p['data_hora'] = $dia . ' ' . PORTAL_PERIODOS[$per][1] . ':00'; $p['periodo'] = $per; }
     }
