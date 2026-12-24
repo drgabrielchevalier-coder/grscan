@@ -1,6 +1,6 @@
 <?php
 /* Página pública dos arquivos do escaneamento: /arquivos/?t=<código>. Sem login; o código vale 30 dias. */
-require __DIR__ . '/../app/arquivos.php';
+require __DIR__ . '/../app/visualizador.php'; // já traz o arquivos.php
 header('X-Robots-Tag: noindex, nofollow');
 header('Cache-Control: no-store, max-age=0');
 header('Referrer-Policy: no-referrer');
@@ -34,7 +34,7 @@ $wa = 'https://wa.me/' . GRSCAN_WHATSAPP . '?text=' . rawurlencode('Olá! Precis
   <meta property="og:image:alt" content="GR Scan — arquivos do escaneamento prontos para download">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="arquivos.css?v=1">
+  <link rel="stylesheet" href="arquivos.css?v=2">
 </head>
 <body>
   <a class="marca" href="../"><img src="../assets/logo.svg" alt="" width="42" height="38"><span>GR SCAN<small>DIGITAL SCAN</small></span></a>
@@ -55,6 +55,7 @@ $wa = 'https://wa.me/' . GRSCAN_WHATSAPP . '?text=' . rawurlencode('Olá! Precis
       <dt>Link válido até</dt><dd><?= h(data_br($l['vence_em'])) ?></dd>
     </dl>
     <?php if (!$arquivos): ?><p class="aviso">Os arquivos deste atendimento não estão mais disponíveis. Fale com a GR Scan.</p><?php else: ?>
+    <?php if (ver_arquivos_3d($arquivos)): ?><p class="ver3d"><a class="btn" href="ver.php?t=<?= h(rawurlencode($codigo)) ?>">Ver em 3D</a></p><?php endif; ?>
     <ul class="lista">
       <?php foreach ($arquivos as $f): ?>
       <li><span class="nome"><?= h($f['nome']) ?></span><span class="tam"><?= tamanho_legivel((int)$f['tamanho']) ?></span>

@@ -34,7 +34,7 @@ async function init(host) {
   controls.autoRotate = false;
   controls.update();
 
-  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x1a1208, 0.6));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe8dcc4, 0.7));
   const key = new THREE.DirectionalLight(0xffe2b0, 1.6); key.position.set(0.3, 0.6, 0.4); scene.add(key);
   const rim = new THREE.DirectionalLight(0x40d7c8, 0.8); rim.position.set(-0.4, 0.2, -0.3); scene.add(rim);
 
@@ -77,8 +77,8 @@ async function init(host) {
   const H = 0.013;
   const beamGeo = frustum(0.012, 0.022, 0.019, 0.036, H);
   const beamMat = new THREE.MeshBasicMaterial({
-    map: gradientTexture(), color: 0x3ff0de, transparent: true, opacity: 0.95,
-    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    map: gradientTexture(), color: 0x14b8a9, transparent: true, opacity: 0.5,
+    depthWrite: false, side: THREE.DoubleSide,
   });
   const beam = new THREE.Mesh(beamGeo, beamMat);
     wandPivot.add(beam);
@@ -86,7 +86,7 @@ async function init(host) {
   // Brilho sobre os dentes (área escaneada)
   const spot = new THREE.Mesh(
     new THREE.PlaneGeometry(0.038, 0.021),
-    new THREE.MeshBasicMaterial({ map: radialTexture(), color: 0x40e8d8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+    new THREE.MeshBasicMaterial({ map: radialTexture(), color: 0x14b8a9, transparent: true, opacity: 0.6, depthWrite: false })
   );
   spot.rotation.x = -Math.PI / 2;
   spot.position.y = -H + 0.0006;
@@ -122,7 +122,7 @@ async function init(host) {
     // vai e volta do molar ao canino (12 s por ciclo)
     const k = (Math.sin((t / 12) * Math.PI * 2 - Math.PI / 2) + 1) / 2;
     place(0.03 + k * 0.40);
-    beamMat.opacity = 0.85 + Math.sin(t * 6) * 0.1;
+    beamMat.opacity = 0.42 + Math.sin(t * 6) * 0.05;
     controls.update();
     renderer.render(scene, camera);
   });

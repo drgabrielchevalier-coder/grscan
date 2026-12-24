@@ -8,32 +8,33 @@
   <meta name="description" content="Acesso da equipe GR Scan e das clínicas parceiras.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <style>
-    :root { --bg: #0a0907; --panel: #15130f; --line: #3a2f1f; --text: #efe9df; --soft: #aba193; --gold: #d9a441; --gold-1: #fbe3a0; }
-    * { box-sizing: border-box; }
+    @font-face { font-family: "DM Sans"; font-weight: 100 1000; font-display: swap; src: url("../assets/fontes/dm-sans.woff2") format("woff2"); }
+    :root { --bg: #f5f6f8; --text: #22252a; --soft: #5c6068; --gold: #d9a441; --gold-1: #80570f; --line: rgba(34, 37, 42, .11); color-scheme: light; }
+    * { box-sizing: border-box; min-width: 0; }
     body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
-           background: radial-gradient(ellipse at top, #1b1610 0%, var(--bg) 60%); color: var(--text);
-           font: 16px/1.55 Montserrat, system-ui, -apple-system, "Segoe UI", sans-serif; padding: 32px 16px; }
-    .marca { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-weight: 700; letter-spacing: .04em; }
-    .marca small { display: block; font-size: .62rem; letter-spacing: .3em; color: var(--gold); font-weight: 600; }
-    h1 { font-size: 1.6rem; font-weight: 600; margin: 0; text-align: center; }
-    .sub { margin: -16px 0 0; color: var(--soft); text-align: center; }
-    .opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; width: 100%; max-width: 640px; }
-    .opcao { display: grid; gap: 8px; align-content: start; padding: 24px; border: 1px solid var(--line); border-radius: 3px 18px 3px 18px;
-             background: var(--panel); color: var(--text); text-decoration: none; transition: border-color .2s, transform .2s; }
-    a.opcao:hover, a.opcao:focus-visible { border-color: var(--gold); transform: translateY(-2px); }
-    .opcao svg { width: 32px; height: 32px; color: var(--gold-1); }
-    .opcao b { font-size: 1.1rem; }
-    .opcao span { color: var(--soft); font-size: .92rem; }
-    .opcao .ir { color: var(--gold-1); font-weight: 600; margin-top: 6px; }
-    .opcao--breve { opacity: .9; }
-    .selo { justify-self: start; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--soft); }
-    .opcao--breve a { color: var(--gold-1); }
-    .voltar { color: var(--soft); font-size: .9rem; }
-    .voltar a { color: var(--gold-1); }
+           background: radial-gradient(60% 46% at 18% 0%, rgba(255, 216, 115, .5), transparent 70%), radial-gradient(55% 44% at 88% 6%, rgba(213, 227, 247, .85), transparent 70%), var(--bg) no-repeat;
+           color: var(--text); font: 17px/1.5 "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif; padding: 32px 16px; }
+    a:focus-visible { outline: 3px solid #a06a22; outline-offset: 3px; }
+    .marca { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-weight: 600; letter-spacing: .02em; line-height: 1.2; }
+    .marca img { mix-blend-mode: multiply; height: auto; }
+    .marca small { display: block; font-size: .7rem; letter-spacing: .16em; color: var(--gold-1); font-weight: 500; }
+    h1 { font-size: clamp(2.1rem, 8vw, 3rem); font-weight: 500; letter-spacing: -.022em; line-height: 1.05; margin: 0; text-align: center; }
+    .sub { margin: -14px 0 0; color: var(--soft); text-align: center; }
+    .opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; width: 100%; max-width: 720px; }
+    .opcao { display: grid; gap: 8px; grid-template-rows: auto auto 1fr auto; padding: 26px; border-radius: 28px; background: #fff; color: var(--text); text-decoration: none;
+             box-shadow: 0 1px 2px rgba(34, 37, 42, .04), 0 18px 44px -18px rgba(34, 37, 42, .16); transition: box-shadow .25s, transform .25s; }
+    a.opcao:hover, a.opcao:focus-visible { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(34, 37, 42, .04), 0 40px 80px -30px rgba(34, 37, 42, .3); }
+    .opcao svg { width: 52px; height: 52px; padding: 13px; border-radius: 16px; background: #fdf4dc; color: #8f6315; margin-bottom: 6px; }
+    .opcao b { font-size: 1.3rem; font-weight: 500; letter-spacing: -.02em; }
+    .opcao span { color: var(--soft); font-size: .98rem; }
+    .opcao .ir { justify-self: start; margin-top: 12px; padding: 11px 20px; border-radius: 999px; background: linear-gradient(180deg, #f8d777, #e0a53a); color: #22180a; font-weight: 600; }
+    .voltar { color: var(--soft); font-size: .95rem; margin: 0; }
+    .voltar a { color: var(--gold-1); display: inline-block; padding: 10px; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
 <body>
-  <a class="marca" href="../"><img src="../assets/logo.svg" alt="" width="42" height="38"><span>GR SCAN<small>DIGITAL SCAN</small></span></a>
+  <a class="marca" href="../"><img src="../assets/simbolo-fundo-branco.png" alt="" width="42"><span>GR SCAN<small>DIGITAL SCAN</small></span></a>
   <h1>Área restrita</h1>
   <p class="sub">Escolha como você quer entrar.</p>
   <div class="opcoes">

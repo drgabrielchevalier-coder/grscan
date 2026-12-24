@@ -2,6 +2,7 @@
 /* Portal: um caso — situação, linha do tempo, componentes, arquivos para baixar e envio ao laboratório */
 require __DIR__ . '/../app/portal-layout.php';
 require_once __DIR__ . '/../app/guias.php';
+require_once __DIR__ . '/../app/visualizador.php';
 $u = portal_exigir();
 $a = portal_caso((int)($_GET['id'] ?? $_POST['id'] ?? 0), portal_clinica_id(), portal_dentista_id());
 if (!$a) portal_404($u);
@@ -40,6 +41,7 @@ portal_inicio('Caso ' . $a['numero'], $u); ?>
     <tr><td class="arq-nome"><?= h($f['nome']) ?></td><td><?= tamanho_legivel((int)$f['tamanho']) ?></td>
       <td class="num"><a class="btn btn--line btn--sm" href="baixar.php?id=<?= (int)$f['id'] ?>" download><?= portal_icone('baixar') ?> Baixar</a></td></tr>
   <?php endforeach; ?></tbody></table></div>
+  <?php if (ver_arquivos_3d($arquivos)): ?><p class="ver3d"><a class="btn btn--gold" id="ver-3d" href="ver.php?id=<?= $id ?>">Ver em 3D</a></p><?php endif; ?>
   <form method="post" class="acoes-caso"><?= portal_csrf_campo() ?><input type="hidden" name="id" value="<?= $id ?>">
     <button class="btn btn--line" name="acao" value="laboratorio" id="enviar-lab" formtarget="_blank"><?= portal_icone('enviar') ?> Enviar ao laboratório</button></form>
   <p class="dica">Disponível até <?= date('d/m/Y', strtotime((string)$ultimo)) ?>. "Enviar ao laboratório" abre o WhatsApp com um link de download que vale <?= LINK_DIAS ?> dias.</p>

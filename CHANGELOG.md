@@ -1,5 +1,12 @@
 # Registro de alterações — GR Scan
 
+## 2.28 — 24/12/2026 — Visual claro e Ver em 3D
+- **Visual claro** (fundo branco, dourado mantido) na página inicial, em `entrar/`, em `convite/`, no portal e na página de arquivos.
+  O estilo novo fica em `claro.css` + `claro.js` (página inicial, por cima de `styles.css` e `script.js`) e em `clinica/portal-claro.css` (portal, por cima de `portal.css`).
+- **Ver em 3D:** botão no link público dos arquivos e no caso do portal, para STL, PLY, OBJ e ZIP. Usa `app/visualizador.php`, `arquivos/ver.php`, `clinica/ver.php` e a pasta `visualizador/`. Mesma conferência de acesso do download; abrir em 3D não conta como download.
+- Letra DM Sans no próprio site (`assets/fontes/`) e símbolo para fundo branco (`assets/simbolo-fundo-branco.png`).
+- O painel da equipe (`admin/`) e o banco de dados não mudaram.
+
 ## 2.27 — 20/12/2026 — Guias e comprovantes em PDF, com QR Code de rastreio
 - **Quatro guias em PDF**, geradas pelo painel:
   - **comprovante de agendamento** e **comprovante de escaneamento**, no cartão **Guias e comprovantes** da ficha do caso;

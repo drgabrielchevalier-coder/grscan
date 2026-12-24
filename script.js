@@ -1,5 +1,5 @@
 // Versão do deploy: não editar à mão (ver CLAUDE.md)
-var GRSCAN_VERSAO = "2.27";
+var GRSCAN_VERSAO = "2.28";
 
 /* ============================================================
    CONFIGURAÇÃO — edite apenas este bloco
@@ -17,7 +17,7 @@ const CONFIG = {
   // Aqui só a posição do nome de cada município e da base (ponto de partida).
   // Nomes sobre os municípios (vazio = sem nomes). Ex.: "Niterói": [-22.915, -43.065],
   mapaRotulos: {},
-  mapaVizinhos: [["Magé", -22.62, -43.10], ["São Gonçalo", -22.80, -42.99]],
+  mapaVizinhos: [],
   // Horário de atendimento (texto). Ex.: "Segunda a sexta, das 8h às 18h, com hora marcada."
   horario: "",
 
@@ -115,16 +115,16 @@ document.documentElement.classList.remove("no-js");
     L.control.zoom({ position: "bottomleft" }).addTo(map);
     L.control.scale({ position: "bottomleft", imperial: false, maxWidth: 120 }).addTo(map);
     const esri = "https://server.arcgisonline.com/ArcGIS/rest/services/";
-    L.tileLayer(esri + "World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 18, className: "cov-sat", attribution: "Imagens &copy; Esri",
+    L.tileLayer(esri + "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 16, className: "cov-sat", attribution: "Mapa &copy; Esri",
     }).addTo(map);
-    L.tileLayer(esri + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 18, className: "cov-roads", attribution: "Vias &copy; Esri, OpenStreetMap",
+    L.tileLayer(esri + "Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 16, pane: "shadowPane", className: "cov-roads", attribution: "&copy; OpenStreetMap",
     }).addTo(map);
 
     // Municípios: preenchimento dourado + contorno que "corre"
     const areas = L.geoJSON(geo, {
-      style: () => ({ color: "#ffcf5a", weight: 2, opacity: 1, fillColor: "#e0a530", fillOpacity: 0.32, className: "cov-area" }),
+      style: () => ({ color: "#c48a22", weight: 2, opacity: 1, fillColor: "#f0bf4c", fillOpacity: 0.32, className: "cov-area" }),
       onEachFeature: (f, layer) => {
         layer.on("mouseover", () => layer.setStyle({ fillOpacity: 0.5 }));
         layer.on("mouseout", () => layer.setStyle({ fillOpacity: 0.32 }));
@@ -132,7 +132,7 @@ document.documentElement.classList.remove("no-js");
     }).addTo(map);
     // comprimento normalizado para a animação de "desenhar" o contorno
     areas.eachLayer((l) => l._path && l._path.setAttribute("pathLength", "1000"));
-    L.geoJSON(geo, { style: () => ({ color: "#fff4cf", weight: 1.4, opacity: 0.9, fill: false, dashArray: "6 14", className: "cov-flow", interactive: false }) }).addTo(map);
+    L.geoJSON(geo, { style: () => ({ color: "#ffffff", weight: 1.4, opacity: 0.9, fill: false, dashArray: "6 14", className: "cov-flow", interactive: false }) }).addTo(map);
 
     // Nomes dos municípios e cidades vizinhas
     const labels = [];
@@ -854,7 +854,7 @@ document.documentElement.classList.remove("no-js");
   // Cena 3D de escaneamento (Three.js) só carrega quando se aproxima da tela
   const scan = $("#scanscene");
   if (scan) {
-    const loadScene = () => import("./assets/cena-escaneamento.js").catch((e) => { console.warn("Cena 3D indisponível:", e); scan.classList.add("is-fallback"); });
+    const loadScene = () => import("./assets/cena-escaneamento.js?v=2.28").catch((e) => { console.warn("Cena 3D indisponível:", e); scan.classList.add("is-fallback"); });
     if ("IntersectionObserver" in window) {
       const tio = new IntersectionObserver((es) => { if (es[0].isIntersecting) { tio.disconnect(); loadScene(); } }, { rootMargin: "500px 0px" });
       tio.observe(scan);

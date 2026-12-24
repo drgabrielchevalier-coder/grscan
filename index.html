@@ -18,13 +18,14 @@
   <meta property="og:image:height" content="1119">
   <meta property="og:image:alt" content="Logotipo GR Scan — Digital Scan">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#0a0907">
+  <meta name="theme-color" content="#f5f6f8">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <meta name="grscan-versao" content="2.27" data-data="2026-12-20" data-resumo="Guias e comprovantes em PDF com QR Code de rastreio">
-  <link rel="stylesheet" href="styles.css?v=2.27">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500&family=DM+Sans:opsz,wght@9..40,400..700&display=swap" rel="stylesheet">
+  <meta name="grscan-versao" content="2.28" data-data="2026-12-24" data-resumo="Visual claro no site, na entrada, no portal e nos arquivos, com Ver em 3D">
+  <link rel="stylesheet" href="styles.css?v=2.28">
+  <link rel="stylesheet" href="claro.css?v=2.28">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
   <script>self.ModelViewerElement = self.ModelViewerElement || {}; self.ModelViewerElement.dracoDecoderLocation = new URL("assets/vendor/draco/", location.href).href;</script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
@@ -53,7 +54,7 @@
   <header class="header" id="topo">
     <div class="container header__inner">
       <a href="#topo" class="brand" aria-label="GR Scan — início">
-        <img src="assets/logo.svg" alt="" width="42" height="38">
+        <img src="assets/simbolo-fundo-branco.png" alt="" width="42" height="38">
         <span class="brand__text"><span>GR SCAN</span><small>DIGITAL SCAN</small></span>
       </a>
       <nav class="nav" id="menu" aria-label="Seções do site">
@@ -84,15 +85,15 @@
   <main id="conteudo" tabindex="-1">
     <!-- 1. HERO -->
     <section class="hero" aria-labelledby="hero-title">
+      <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="container hero__inner">
         <div class="hero__text">
-          <h1 id="hero-title" class="fade-up">Moldagem convencional atrasando sua clínica?</h1>
+          <h1 id="hero-title"><span class="pal" style="--i:0">Moldagem</span> <span class="pal" style="--i:1">convencional</span> <span class="pal" style="--i:2">atrasando</span> <span class="pal" style="--i:3">sua</span> <span class="pal" style="--i:4">clínica?</span></h1>
           <p class="hero__sub fade-up">Escaneamento intraoral de alta precisão, sem investir em um scanner.</p>
           <div class="hero__cta fade-up">
             <a href="#agendar" class="btn btn--gold btn--lg">Agendar escaneamento</a>
             <a href="#orcamento" data-open-quote class="btn btn--line btn--lg">Solicitar orçamento</a>
           </div>
-          <p class="hero__p fade-up">A GR Scan leva a tecnologia iTero<sup class="reg">®</sup> até o seu consultório: mais conforto para o paciente, mais precisão nos trabalhos e arquivos digitais prontos para o laboratório.</p>
         </div>
         <div class="hero__visual">
           <div class="model3d-hero">
@@ -105,6 +106,14 @@
             <span class="beam" aria-hidden="true"></span>
             <span class="model-tag">Escaneamento real · arraste para girar</span>
           </div>
+          <div class="comeco">
+            <div class="comeco__linha">
+              <span class="comeco__marca"><img src="assets/simbolo-fundo-branco.png" alt="" width="28" height="25"></span>
+              <div class="comeco__txt"><b>O que vamos escanear?</b><span>Escolha o trabalho e veja os horários.</span></div>
+              <button type="button" class="comeco__ir" id="comeco-ir" aria-label="Agendar escaneamento"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            </div>
+            <div class="comeco__ops"><button type="button" data-trabalho="Prótese / coroa / faceta">Coroa ou faceta</button><button type="button" data-trabalho="Prótese sobre implante">Implante</button><button type="button" data-trabalho="Ortodontia / alinhadores">Alinhadores</button><button type="button" data-trabalho="Placa / contenção">Placa</button><button type="button" data-trabalho="Guia cirúrgico / planejamento">Guia cirúrgico</button></div>
+          </div>
         </div>
       </div>
       <div class="container">
@@ -114,6 +123,19 @@
           <li><strong>Arquivos STL e PLY</strong><span>Para o laboratório de sua escolha</span></li>
           <li><strong>Com hora marcada</strong><span data-regiao>Rio de Janeiro e Região Metropolitana</span></li>
         </ul>
+      </div>
+    </section>
+
+    <!-- 1b. UMA FRASE POR TELA -->
+    <section class="frase" aria-labelledby="frase-title">
+      <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="solto solto--tela" aria-hidden="true"><img src="assets/itero-visualizador.webp" alt="" loading="lazy"></div>
+      <div class="solto solto--mao" aria-hidden="true"><img src="assets/scanner-mao.webp" alt="" loading="lazy"></div>
+      <div class="solto tecla tecla--1" aria-hidden="true">STL</div>
+      <div class="solto tecla tecla--2" aria-hidden="true">PLY</div>
+      <div class="frase__c">
+        <h2 class="frase__t" id="frase-title"><span class="so-leitor">Escaneamento digital para coroas e facetas, implantes, alinhadores, guias cirúrgicos, placas.</span><span aria-hidden="true">Escaneamento digital<br>para <br class="so-cel"><span class="troca"><span class="on">coroas e facetas</span><span>implantes</span><span>alinhadores</span><span>guias cirúrgicos</span><span>placas</span></span></span></h2>
+        <p>A GR Scan leva a tecnologia iTero<sup class="reg">®</sup> até o seu consultório: mais conforto para o paciente, mais precisão nos trabalhos e arquivos digitais prontos para o laboratório.</p>
       </div>
     </section>
 
@@ -337,6 +359,7 @@
 
     <!-- 8. AGENDAMENTO E ORÇAMENTO -->
     <section class="section section--panel section--cta" id="agendar" aria-labelledby="agendar-title">
+      <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="container">
         <div class="section-head section-head--center reveal">
           <h2 id="agendar-title">Agende seu escaneamento</h2>
@@ -625,10 +648,7 @@
           <details><summary>Como faço para agendar?</summary><p>Pela agenda online desta página ou pelo WhatsApp. A confirmação chega no seu e-mail.</p></details>
         </div>
         <div class="faqcta reveal">
-          <picture>
-            <source srcset="assets/logo-completa-440.webp" type="image/webp">
-            <img src="assets/logo-completa.png" alt="GR Scan — Digital Scan" width="220" height="158" loading="lazy" decoding="async">
-          </picture>
+          <img class="faqcta__marca" src="assets/simbolo-fundo-branco.png" alt="GR Scan" width="92" height="84" loading="lazy">
           <p>Ficou com mais dúvidas? Entre em contato para obter esclarecimentos adicionais.</p>
           <a href="#" data-whatsapp data-fallback-label="Solicitar orçamento" class="btn btn--gold">Entrar em contato</a>
         </div>
@@ -639,7 +659,7 @@
   <footer class="footer">
     <div class="container footer__inner">
       <a href="#topo" class="brand" aria-label="GR Scan — voltar ao início">
-        <img src="assets/logo.svg" alt="" width="46" height="42">
+        <img src="assets/simbolo-fundo-branco.png" alt="" width="46" height="42">
         <span class="brand__text"><span>GR SCAN</span><small>DIGITAL SCAN</small></span>
       </a>
       <nav aria-label="Rodapé">
@@ -663,8 +683,9 @@
 
   <a class="wa-float" data-whatsapp href="#" aria-label="Falar no WhatsApp"><svg class="i-wa" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3Zm0 23.7c-2 0-4-.6-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.7 10.7 0 1 1 16 26.7Zm5.9-8c-.3-.2-1.9-1-2.2-1-.3-.1-.5-.2-.7.1l-1 1.2c-.2.2-.4.3-.7.1-.3-.2-1.4-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6.3-.6v-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.1 1.1-1.1 2.7s1.2 3.2 1.3 3.4c.2.2 2.3 3.5 5.6 4.9 2.8 1.1 3.3.9 3.9.8.6 0 1.9-.8 2.2-1.6.3-.8.3-1.4.2-1.6l-.8-.3Z" fill="currentColor"/></svg></a>
 
-  <script src="assets/orcamento-calculo.js?v=2.27"></script>
-  <script src="script.js?v=2.27"></script>
+  <script src="assets/orcamento-calculo.js?v=2.28"></script>
+  <script src="script.js?v=2.28"></script>
+  <script src="claro.js?v=2.28"></script>
   <script>
     /* Barra de versão do deploy: só aparece com ?versao no endereço (ver CLAUDE.md).
        Fica aqui, e não no script.js, para funcionar mesmo se styles.css ou script.js forem de outra versão. */

@@ -7,6 +7,7 @@ require_once __DIR__ . '/portal.php';
 
 const PORTAL_CSS_V = 6;
 const PORTAL_JS_V = 4;
+const PORTAL_CLARO_V = 1; // visual claro, por cima do portal.css
 
 function portal_icone(string $n): string {
     $d = [
@@ -46,11 +47,12 @@ function portal_cabeca(string $titulo, string $classe): void {
     header('Content-Type: text/html; charset=utf-8');
     echo '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
        . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-       . '<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="' . ($classe === 'entrada' ? '#0b0906' : '#f7f3eb') . '">'
+       . '<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="' . '#f5f6f8' . '">'
        . '<title>' . h($titulo) . ' · Portal GR Scan</title>'
        . '<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">'
        . '<link rel="stylesheet" href="../admin/painel.css?v=18">'
        . '<link rel="stylesheet" href="portal.css?v=' . PORTAL_CSS_V . '">'
+       . '<link rel="stylesheet" href="portal-claro.css?v=' . PORTAL_CLARO_V . '">'
        . '</head><body class="' . $classe . '">' . portal_ambiente();
 }
 
